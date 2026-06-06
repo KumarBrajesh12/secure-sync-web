@@ -1,7 +1,21 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { useDemo } from "@/store/demo-store";
+import { useHydrated } from "@/store/use-hydrated";
+import { LogoMark } from "@/components/common/logo";
+
 export default function Home() {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const signedIn = useDemo((s) => s.session.signedIn);
+  React.useEffect(() => {
+    if (hydrated) router.replace(signedIn ? "/app/overview/" : "/login/");
+  }, [hydrated, signedIn, router]);
   return (
-    <main className="flex min-h-screen items-center justify-center">
-      <h1 className="text-2xl font-semibold">SecureSync</h1>
-    </main>
+    <div className="flex min-h-screen items-center justify-center">
+      <LogoMark className="size-10 animate-pulse" />
+    </div>
   );
 }

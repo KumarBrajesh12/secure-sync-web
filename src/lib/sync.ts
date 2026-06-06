@@ -92,3 +92,6 @@ export function filesOn(deviceId: DeviceId, files: FileItem[]) {
 export function bytesOn(deviceId: DeviceId, files: FileItem[]) {
   return filesOn(deviceId, files).reduce((n, f) => n + f.size, 0);
 }
+
+/** Space SecureSync reserves for its private storage on each device (demo). */
+export const PRIVATE_QUOTA = 64 * 1024 ** 3;
