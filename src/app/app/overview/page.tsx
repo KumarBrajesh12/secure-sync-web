@@ -29,7 +29,7 @@ import { FileIcon } from "@/components/common/file-icon";
 import { DeviceIcon, DeviceStatusBadge, RouteBadge } from "@/components/common/device-icon";
 import { AvailabilityStack, EncryptionBadge } from "@/components/files/file-bits";
 import { ActivityIcon } from "@/components/common/activity-icon";
-import { comingSoon } from "@/lib/demo";
+import { useUI } from "@/store/ui-store";
 import { cn } from "@/lib/utils";
 
 export default function OverviewPage() {
@@ -38,6 +38,7 @@ export default function OverviewPage() {
   const activity = useDemo((s) => s.activity);
   const nearby = useDemo((s) => s.nearby);
   const current = useCurrentDevice();
+  const openDialog = useUI((s) => s.open);
 
   const local = filesOn(current.id, files);
   const sum = React.useMemo(() => compareManifests(current.id, files, devices), [current.id, files, devices]);
@@ -69,7 +70,7 @@ export default function OverviewPage() {
               <RefreshCw /> Compare devices
             </Link>
           </Button>
-          <Button onClick={() => comingSoon("Import files")}>
+          <Button onClick={() => openDialog({ kind: "import" })}>
             <Upload /> Import files
           </Button>
         </div>
@@ -180,7 +181,7 @@ export default function OverviewPage() {
             <CardHeader title="Quick actions" />
             <CardBody className="grid grid-cols-2 gap-2">
               {[
-                { icon: Upload, label: "Import files", onClick: () => comingSoon("Import files") },
+                { icon: Upload, label: "Import files", onClick: () => openDialog({ kind: "import" }) },
                 { icon: QrCode, label: "Pair device", href: "/app/devices/" },
                 { icon: FolderLock, label: "Secure Vault", href: "/app/vault/" },
                 { icon: Share2, label: "Share files", href: "/app/shared/" },

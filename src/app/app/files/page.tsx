@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/controls";
 import { comingSoon } from "@/lib/demo";
+import { useUI } from "@/store/ui-store";
 import { cn } from "@/lib/utils";
 
 type View = "list" | "grid";
@@ -22,13 +23,15 @@ export default function FilesPage() {
   const devices = useDemo((s) => s.devices);
   const toggleFavorite = useDemo((s) => s.toggleFavorite);
   const current = useCurrentDevice();
+  const folderList = useDemo((s) => s.folders);
+  const openDialog = useUI((s) => s.open);
   const [view, setView] = React.useState<View>("list");
   const [scope, setScope] = React.useState<Scope>("all");
   const [q, setQ] = React.useState("");
   const [folder, setFolder] = React.useState<string | null>(null);
 
   const live = files.filter((f) => !f.deletedAt);
-  const folders = Array.from(new Set(live.map((f) => f.folder))).sort();
+  const folders = folderList;
   const shown = live
     .filter((f) => (scope === "local" ? f.replicas[current.id] : scope === "favorites" ? f.favorite : true))
     .filter((f) => !folder || f.folder === folder)
@@ -43,10 +46,10 @@ export default function FilesPage() {
         description="Everything in SecureSync's private storage. These files don't appear in your system file manager."
         actions={
           <>
-            <Button variant="outline" onClick={() => comingSoon("New folder")}>
+            <Button variant="outline" onClick={() => openDialog({ kind: "new-folder" })}>
               <FolderPlus /> New folder
             </Button>
-            <Button onClick={() => comingSoon("Import files")}>
+            <Button onClick={() => openDialog({ kind: "import", folder: folder ?? undefined })}>
               <Upload /> Import files
             </Button>
           </>

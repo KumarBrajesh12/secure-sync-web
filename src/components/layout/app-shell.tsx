@@ -13,6 +13,7 @@ import { AppSidebar, SidebarContent, useNavBadges } from "./app-sidebar";
 import { AppHeader } from "./app-header";
 import { SearchOverlay } from "./search-overlay";
 import { LockScreen } from "./lock-screen";
+import { GlobalDialogs } from "./global-dialogs";
 import { LogoMark } from "@/components/common/logo";
 import { cn } from "@/lib/utils";
 
@@ -97,6 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <MobileTabBar onMore={() => setNav(true)} />
       <SearchOverlay open={search} onOpenChange={setSearch} />
+      <GlobalDialogs />
       {locked && <LockScreen />}
       <Toaster
         position="bottom-right"
