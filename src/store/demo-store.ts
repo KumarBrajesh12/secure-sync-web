@@ -58,6 +58,7 @@ export interface DemoState extends DemoData {
   approveNearby: (nearbyId: string) => DeviceId | undefined;
   rejectNearby: (nearbyId: string) => void;
   rescanNearby: () => void;
+  forgetDevice: (id: DeviceId) => void;
 }
 
 const initialSession: Session = { signedIn: false, locked: false, onboarded: false };
@@ -304,6 +305,22 @@ export const useDemo = create<DemoState>()(
           const nb = get().nearby.find((n) => n.id === nearbyId);
           set((s) => ({ nearby: s.nearby.filter((n) => n.id !== nearbyId) }));
           log({ type: "security", title: "Pairing request rejected", detail: `${nb?.name} was not approved`, status: "warning" });
+        },
+
+        forgetDevice: (id) => {
+          const d = get().devices.find((x) => x.id === id);
+          if (!d || d.id === get().currentDeviceId) return;
+          set((s) => ({
+            devices: s.devices.filter((x) => x.id !== id),
+            // Its copies no longer count — the device is gone from the trust list.
+            files: s.files.map((f) => {
+              if (!f.replicas[id]) return f;
+              const rest = { ...f.replicas };
+              delete rest[id];
+              return { ...f, replicas: rest };
+            }),
+          }));
+          log({ type: "security", title: "Device removed", detail: `${d.name} removed · must be paired again to reconnect`, status: "info" });
         },
 
         rescanNearby: () => {

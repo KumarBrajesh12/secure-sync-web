@@ -5,6 +5,7 @@ import { useUI } from "@/store/ui-store";
 import { useDemo } from "@/store/demo-store";
 import { ImportDialog } from "@/components/files/import-dialog";
 import { PromptDialog } from "@/components/common/prompt-dialog";
+import { PairDialog } from "@/components/devices/pair-dialog";
 
 /** Dialogs that can be opened from anywhere (header, overview, quick actions). */
 export function GlobalDialogs() {
@@ -34,6 +35,7 @@ export function GlobalDialogs() {
           toast.success(`Folder “${v}” created`);
         }}
       />
+      <PairDialog open={dialog?.kind === "pair"} initialNearbyId={dialog?.kind === "pair" ? dialog.nearbyId : undefined} onOpenChange={(o) => !o && close()} />
     </>
   );
 }
