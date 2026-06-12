@@ -3,13 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Fingerprint, HardDrive, Laptop, Lock, ShieldCheck, Smartphone, Tablet, WifiOff } from "lucide-react";
+import { Eye, EyeOff, Fingerprint, HardDrive, KeyRound, Laptop, Lock, ShieldCheck, Smartphone, Tablet, WifiOff } from "lucide-react";
 import { useDemo } from "@/store/demo-store";
 import { USER } from "@/data/seed";
 import { Logo } from "@/components/common/logo";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/controls";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 
 function DevicesIllustration() {
   const node = "absolute flex flex-col items-center gap-2";
@@ -55,6 +56,10 @@ export default function LoginPage() {
   const [busy, setBusy] = React.useState<"pw" | "bio" | null>(null);
   const [email, setEmail] = React.useState(USER.email);
   const [password, setPassword] = React.useState("demo-password");
+  const [forgot, setForgot] = React.useState(false);
+  const [touched, setTouched] = React.useState(false);
+  const emailError = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "Enter a valid email address" : null;
+  const pwError = password.length < 6 ? "Password must be at least 6 characters" : null;
 
   const go = (via: "pw" | "bio") => {
     setBusy(via);
@@ -133,17 +138,19 @@ export default function LoginPage() {
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              go("pw");
+              setTouched(true);
+              if (!emailError && !pwError) go("pw");
             }}
           >
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" aria-invalid={touched && !!emailError} className={touched && emailError ? "border-danger" : ""} />
+              {touched && emailError && <p className="text-[12px] text-danger">{emailError}</p>}
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="pw">Password</Label>
-                <button type="button" className="text-[12px] font-medium text-primary-strong hover:underline">Forgot password?</button>
+                <button type="button" onClick={() => setForgot(true)} className="text-[12px] font-medium text-primary-strong hover:underline">Forgot password?</button>
               </div>
               <div className="relative">
                 <Input id="pw" type={show ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} className="pr-10" autoComplete="off" />
@@ -151,6 +158,7 @@ export default function LoginPage() {
                   {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
+              {touched && pwError && <p className="text-[12px] text-danger">{pwError}</p>}
             </div>
             <label className="flex items-center gap-2 text-[13px] text-muted">
               <Checkbox defaultChecked /> Remember this device
@@ -166,6 +174,27 @@ export default function LoginPage() {
         </div>
 
         <p className="text-center text-[12px] text-subtle">© 2026 SecureSync · Local-first by design</p>
+
+        <Dialog open={forgot} onOpenChange={setForgot}>
+          <DialogContent title="Forgot your password?" description="Because nothing is stored on our servers, recovery happens on your own devices." icon={<div className="rounded-xl bg-primary-light p-2 text-primary"><KeyRound className="size-5" /></div>}>
+            <div className="space-y-2.5">
+              {[
+                ["Unlock from a paired device", "Approve a reset from another device that's already signed in — like your phone."],
+                ["Use your recovery kit", "The encrypted recovery file you saved during setup restores access and keys."],
+                ["Reset this device", "Start fresh here. Files on your other devices are untouched and can sync back."],
+              ].map(([t, d], i) => (
+                <div key={t} className="flex gap-3 rounded-xl border border-border p-3">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-light text-[12px] font-semibold text-primary-strong">{i + 1}</span>
+                  <div><div className="text-[13px] font-medium">{t}</div><div className="text-[12px] text-muted">{d}</div></div>
+                </div>
+              ))}
+            </div>
+            <DialogFooter className="mt-5">
+              <Button variant="outline" onClick={() => setForgot(false)}>Close</Button>
+              <Button onClick={() => { setForgot(false); go("bio"); }}>Unlock with phone instead</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

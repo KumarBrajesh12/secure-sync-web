@@ -29,6 +29,7 @@ import { FileIcon } from "@/components/common/file-icon";
 import { DeviceIcon, DeviceStatusBadge, RouteBadge } from "@/components/common/device-icon";
 import { AvailabilityStack, EncryptionBadge } from "@/components/files/file-bits";
 import { ActivityIcon } from "@/components/common/activity-icon";
+import { StorageBreakdown } from "@/components/overview/storage-breakdown";
 import { useUI } from "@/store/ui-store";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ export default function OverviewPage() {
   const nearby = useDemo((s) => s.nearby);
   const current = useCurrentDevice();
   const openDialog = useUI((s) => s.open);
+  const lock = useDemo((s) => s.lock);
 
   const local = filesOn(current.id, files);
   const sum = React.useMemo(() => compareManifests(current.id, files, devices), [current.id, files, devices]);
@@ -128,7 +130,7 @@ export default function OverviewPage() {
               {trusted.map((d) => {
                 const n = filesOn(d.id, files).length;
                 return (
-                  <div key={d.id} className={cn("flex items-center gap-3 rounded-xl border p-3", d.id === current.id ? "border-peach bg-primary-light/40" : "border-border")}>
+                  <Link key={d.id} href={`/app/devices/?device=${d.id}`} className={cn("flex items-center gap-3 rounded-xl border p-3 transition-colors hover:border-peach", d.id === current.id ? "border-peach bg-primary-light/40" : "border-border")}>
                     <DeviceIcon kind={d.kind} online={d.status === "online"} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -143,7 +145,7 @@ export default function OverviewPage() {
                       <DeviceStatusBadge device={d} />
                       {d.id !== current.id && d.status === "online" && <RouteBadge route={d.route} />}
                     </div>
-                  </div>
+                  </Link>
                 );
               })}
             </CardBody>
@@ -154,8 +156,8 @@ export default function OverviewPage() {
             <CardHeader title="Recent files" description="Newest first, across all your devices" action={<Button variant="ghost" size="sm" asChild><Link href="/app/files/">View all <ArrowRight /></Link></Button>} />
             <div className="mt-3 divide-y divide-border">
               {recent.map((f) => (
-                <div key={f.id} className="flex items-center gap-3 px-5 py-3">
-                  <FileIcon name={f.name} size="sm" />
+                <Link key={f.id} href={`/app/files/?file=${f.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-muted">
+                  <FileIcon name={f.name} size="sm" className={cn(!f.replicas[current.id] && "opacity-60")} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium">{f.name}</div>
                     <div className="text-[12px] text-muted">
@@ -169,7 +171,7 @@ export default function OverviewPage() {
                   <div className="hidden sm:block">
                     <AvailabilityStack file={f} devices={devices} currentId={current.id} />
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           </Card>
@@ -179,12 +181,14 @@ export default function OverviewPage() {
         <div className="space-y-6">
           <Card>
             <CardHeader title="Quick actions" />
-            <CardBody className="grid grid-cols-2 gap-2">
+            <CardBody className="grid grid-cols-3 gap-2 sm:grid-cols-6 xl:grid-cols-3">
               {[
                 { icon: Upload, label: "Import files", onClick: () => openDialog({ kind: "import" }) },
-                { icon: QrCode, label: "Pair device", href: "/app/devices/" },
-                { icon: FolderLock, label: "Secure Vault", href: "/app/vault/" },
-                { icon: Share2, label: "Share files", href: "/app/shared/" },
+                { icon: QrCode, label: "Pair device", onClick: () => openDialog({ kind: "pair" }) },
+                { icon: RefreshCw, label: "Compare", href: "/app/sync/" },
+                { icon: FolderLock, label: "Vault", href: "/app/vault/" },
+                { icon: Share2, label: "Share", href: "/app/shared/" },
+                { icon: Lock, label: "Lock app", onClick: lock },
               ].map((a) => {
                 const inner = (
                   <>
@@ -192,7 +196,7 @@ export default function OverviewPage() {
                     <span className="text-[12px] font-medium">{a.label}</span>
                   </>
                 );
-                const cls = "flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-center transition-colors hover:border-peach hover:bg-primary-light/40";
+                const cls = "flex flex-col items-center gap-2 rounded-xl border border-border px-1 py-3 text-center transition-colors hover:border-peach hover:bg-primary-light/40";
                 return a.href ? (
                   <Link key={a.label} href={a.href} className={cls}>{inner}</Link>
                 ) : (
@@ -202,6 +206,8 @@ export default function OverviewPage() {
             </CardBody>
           </Card>
 
+          <StorageBreakdown files={local} />
+
           <Card>
             <CardHeader title="Security health" />
             <CardBody className="space-y-3">
@@ -209,7 +215,7 @@ export default function OverviewPage() {
                 ["App lock", "Fingerprint + PIN", true],
                 ["Files hidden from system", "Private storage", true],
                 ["Encryption keys", "Stored on device", true],
-                ["Untrusted devices", `${nearby.length} nearby, not paired`, false],
+                ["Untrusted devices", nearby.length ? `${nearby.length} nearby, not paired` : "None nearby", nearby.length === 0],
               ].map(([t, s, ok]) => (
                 <div key={t as string} className="flex items-center gap-3">
                   <ShieldCheck className={cn("size-[18px] shrink-0", ok ? "text-success" : "text-warning")} />
