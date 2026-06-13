@@ -113,7 +113,7 @@ function FilesInner() {
 
       <Card className="overflow-hidden">
         {/* Toolbar */}
-        <div className="flex flex-col gap-3 border-b border-border p-3 md:flex-row md:items-center sm:p-4">
+        <div className="flex flex-col gap-3 border-b border-border p-3 sm:p-4 xl:flex-row xl:items-center">
           <Tabs value={scope} onValueChange={(v) => setScope(v as Scope)}>
             <TabsList>
               <TabsTrigger value="all">All files</TabsTrigger>
@@ -122,8 +122,8 @@ function FilesInner() {
               <TabsTrigger value="favorites">Favorites</TabsTrigger>
             </TabsList>
           </Tabs>
-          <div className="flex flex-1 items-center gap-2 md:justify-end">
-            <div className="relative min-w-0 flex-1 md:max-w-[240px]">
+          <div className="flex flex-1 items-center gap-2 xl:justify-end">
+            <div className="relative min-w-0 flex-1 xl:max-w-[240px]">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files" className="h-9 pl-9" />
             </div>

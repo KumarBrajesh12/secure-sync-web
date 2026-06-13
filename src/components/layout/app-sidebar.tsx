@@ -157,7 +157,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="shrink-0 space-y-3 border-t border-border p-3">
-        <div className="rounded-xl bg-surface-muted p-3">
+        <div className="rounded-xl bg-surface-muted p-3 [@media(max-height:820px)]:hidden">
           <div className="flex items-center justify-between text-[12px]">
             <span className="font-medium text-foreground">Private storage</span>
             <span className="text-muted">
