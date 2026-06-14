@@ -2,7 +2,8 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { ActivityEvent, Device, DeviceId, FileItem, KeyRecord, ScenarioId } from "@/types";
+import type { ActivityEvent, Device, DeviceId, FileItem, KeyRecord, Notification, ScenarioId, Transfer } from "@/types";
+import { compareManifests } from "@/lib/sync";
 import { buildScenario, type DemoData } from "@/data/scenarios";
 
 /**
@@ -59,9 +60,51 @@ export interface DemoState extends DemoData {
   rejectNearby: (nearbyId: string) => void;
   rescanNearby: () => void;
   forgetDevice: (id: DeviceId) => void;
+
+  /* Sync & transfers */
+  compareNow: () => void;
+  /** Queue imports of missing / newer files to the current device. Returns the batch id. */
+  requestImport: (fileIds: string[]) => { batch: string; queued: number; skipped: number };
+  resolveConflict: (fileId: string, choice: "local" | "remote" | "both") => string | undefined;
+  /** Advance the simulated transfer engine; returns transfers that finished during this tick. */
+  tick: (dtMs: number) => { completed: Transfer[]; failed: Transfer[] };
+  pauseTransfer: (id: string) => void;
+  resumeTransfer: (id: string) => void;
+  cancelTransfer: (id: string) => void;
+  retryTransfer: (id: string) => void;
+  clearCompleted: () => void;
 }
 
 const initialSession: Session = { signedIn: false, locked: false, onboarded: false };
+const MAX_ACTIVE = 3;
+
+/**
+ * Demo transfer speed: realistic-looking numbers, but scaled so a demo import
+ * finishes in roughly 2–7 seconds regardless of file size.
+ */
+function demoSpeed(size: number, route: Transfer["route"]) {
+  const seconds = Math.min(7, Math.max(2, Math.log10(Math.max(size, 1024)) - 3)) * (route === "relay" ? 1.4 : 1);
+  return size / seconds;
+}
+
+function makeTransfer(file: FileItem, from: DeviceId, to: DeviceId, route: Transfer["route"], replica: Transfer["replica"], batch: string): Transfer {
+  return {
+    id: `t-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    fileId: file.id,
+    fileName: file.name,
+    size: file.size,
+    from,
+    to,
+    progress: 0,
+    speed: demoSpeed(file.size, route),
+    status: "queued",
+    route,
+    encrypted: file.encrypted,
+    startedAt: new Date().toISOString(),
+    batch,
+    replica: replica ? { ...replica } : undefined,
+  };
+}
 let seq = 0;
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}${(seq++).toString(36)}`;
 const now = () => new Date().toISOString();
@@ -322,6 +365,142 @@ export const useDemo = create<DemoState>()(
           }));
           log({ type: "security", title: "Device removed", detail: `${d.name} removed · must be paired again to reconnect`, status: "info" });
         },
+
+        /* ---------------- Sync & transfers ---------------- */
+        compareNow: () => {
+          const { currentDeviceId: cur, files, devices } = get();
+          const sum = compareManifests(cur, files, devices);
+          const online = devices.filter((d) => d.trusted && d.status === "online" && d.id !== cur).length;
+          set({ lastComparedAt: now() });
+          log({
+            type: "sync",
+            title: "Manifests compared",
+            detail: `${online} online ${online === 1 ? "device" : "devices"} · ${sum.missing.length} missing, ${sum.updated.length} newer, ${sum.conflicts.length} ${sum.conflicts.length === 1 ? "conflict" : "conflicts"}`,
+            status: sum.conflicts.length ? "warning" : "success",
+          });
+        },
+
+        requestImport: (fileIds) => {
+          const { currentDeviceId: cur, files, devices, transfers } = get();
+          const sum = compareManifests(cur, files, devices);
+          const batch = uid("b");
+          const busy = new Set(transfers.filter((t) => t.to === cur && ["active", "queued", "paused"].includes(t.status)).map((t) => t.fileId));
+          const created: Transfer[] = [];
+          let skipped = 0;
+          for (const id of fileIds) {
+            const d = sum.diffs.find((x) => x.file.id === id && (x.kind === "missing" || x.kind === "updated"));
+            const src = d?.sources.find((s) => s.online && s.replica.version === Math.max(...d.sources.filter((o) => o.online).map((o) => o.replica.version)));
+            if (!d || !src || busy.has(id)) {
+              skipped++;
+              continue;
+            }
+            const dev = devices.find((x) => x.id === src.deviceId)!;
+            created.push(makeTransfer(d.file, src.deviceId, cur, dev.route === "relay" ? "relay" : "lan", src.replica, batch));
+          }
+          if (created.length) {
+            set((s) => ({ transfers: [...created, ...s.transfers] }));
+            log({ type: "sync", title: created.length === 1 ? "Import started" : `${created.length} imports started`, detail: created.map((t) => t.fileName).slice(0, 3).join(", ") + (created.length > 3 ? "…" : ""), status: "info" });
+          }
+          return { batch, queued: created.length, skipped };
+        },
+
+        resolveConflict: (fileId, choice) => {
+          const { currentDeviceId: cur, files, devices } = get();
+          const d = compareManifests(cur, files, devices).conflicts.find((x) => x.file.id === fileId);
+          if (!d || !d.local || !d.source) return;
+          const local = d.local;
+          const src = d.source;
+          const srcDev = devices.find((x) => x.id === src.deviceId)!;
+          const top = Math.max(...Object.values(d.file.replicas).map((r) => r.version));
+          if (choice === "local") {
+            // Keep this device's copy as the newest version; other devices will see it as an update.
+            mapFiles([fileId], (f) => ({ ...f, modifiedAt: now(), replicas: { ...f.replicas, [cur]: { version: top + 1, hash: local.hash, modifiedAt: now() } } }));
+            log({ type: "sync", title: "Conflict resolved", detail: `${d.file.name} · kept this device's version as v${top + 1}`, status: "success", resource: d.file.name });
+            return;
+          }
+          if (choice === "remote") {
+            const t = makeTransfer(d.file, src.deviceId, cur, srcDev.route === "relay" ? "relay" : "lan", src.replica, uid("b"));
+            set((s) => ({ transfers: [t, ...s.transfers] }));
+            log({ type: "sync", title: "Conflict resolved", detail: `${d.file.name} · taking version from ${short(srcDev)}`, status: "info", resource: d.file.name });
+            return t.batch;
+          }
+          // Keep both: the other device's edit becomes a separate "conflict copy" file.
+          const dot = d.file.name.lastIndexOf(".");
+          const copyName = dot > 0 ? `${d.file.name.slice(0, dot)} (${short(srcDev)}'s copy)${d.file.name.slice(dot)}` : `${d.file.name} (${short(srcDev)}'s copy)`;
+          const copy: FileItem = { ...d.file, id: uid("f"), name: copyName, favorite: false, createdAt: now(), modifiedAt: src.replica.modifiedAt, origin: src.deviceId, replicas: { [src.deviceId]: { ...src.replica } } };
+          mapFiles([fileId], (f) => ({ ...f, replicas: { ...f.replicas, [src.deviceId]: { ...local } } }));
+          const t = makeTransfer(copy, src.deviceId, cur, srcDev.route === "relay" ? "relay" : "lan", src.replica, uid("b"));
+          set((s) => ({ files: [copy, ...s.files], transfers: [t, ...s.transfers] }));
+          log({ type: "sync", title: "Conflict resolved", detail: `${d.file.name} · kept both — ${copyName}`, status: "success", resource: copyName });
+          return t.batch;
+        },
+
+        tick: (dt) => {
+          const { transfers, devices } = get();
+          const online = (id: string) => devices.some((d) => d.id === id && d.status === "online" && d.trusted);
+          const completed: Transfer[] = [];
+          const failed: Transfer[] = [];
+          let slots = MAX_ACTIVE - transfers.filter((t) => t.status === "active").length;
+          let changed = false;
+          const next = transfers
+            .slice()
+            .reverse() // oldest first for fair queueing
+            .map((t) => {
+              if (t.status === "queued" && slots > 0 && online(t.from)) {
+                slots--;
+                changed = true;
+                return { ...t, status: "active" as const, startedAt: now() };
+              }
+              if (t.status !== "active") return t;
+              changed = true;
+              if (!online(t.from) || !online(t.to)) {
+                const f = { ...t, status: "failed" as const, speed: 0, error: "Source device went offline" };
+                failed.push(f);
+                return f;
+              }
+              const jitter = 0.85 + Math.random() * 0.3;
+              const progress = Math.min(100, t.progress + ((t.speed * jitter * dt) / 1000 / t.size) * 100);
+              if (progress >= 100) {
+                const f = { ...t, progress: 100, status: "completed" as const, finishedAt: now() };
+                completed.push(f);
+                return f;
+              }
+              return { ...t, progress };
+            })
+            .reverse();
+          if (!changed) return { completed, failed };
+
+          set((s) => {
+            let filesNext = s.files;
+            for (const t of completed) {
+              if (!t.fileId) continue;
+              filesNext = filesNext.map((f) => {
+                const rep = t.replica ?? f.replicas[t.from];
+                return f.id === t.fileId && rep ? { ...f, replicas: { ...f.replicas, [t.to]: { ...rep } } } : f;
+              });
+            }
+            const notes: Notification[] = completed.length
+              ? [{ id: uid("n"), title: completed.length === 1 ? "Import complete" : `${completed.length} imports complete`, body: completed.map((t) => t.fileName).join(", "), at: now(), read: false, tone: "success", href: "/app/files/" }]
+              : [];
+            return { transfers: next, files: filesNext, notifications: [...notes, ...s.notifications].slice(0, 30) };
+          });
+          for (const t of completed)
+            log({ type: "file", title: "File imported", detail: `${t.fileName} from ${short(devices.find((d) => d.id === t.from))}${t.encrypted ? " · still encrypted" : ""}`, status: "success", resource: t.fileName, deviceId: t.to });
+          for (const t of failed)
+            log({ type: "sync", title: "Transfer interrupted", detail: `${t.fileName} · ${t.error}`, status: "failed", resource: t.fileName, deviceId: t.to });
+          return { completed, failed };
+        },
+
+        pauseTransfer: (id) => set((s) => ({ transfers: s.transfers.map((t) => (t.id === id && (t.status === "active" || t.status === "queued") ? { ...t, status: "paused" } : t)) })),
+        resumeTransfer: (id) => set((s) => ({ transfers: s.transfers.map((t) => (t.id === id && t.status === "paused" ? { ...t, status: "queued", speed: t.speed || demoSpeed(t.size, t.route) } : t)) })),
+        cancelTransfer: (id) => {
+          const t = get().transfers.find((x) => x.id === id);
+          set((s) => ({ transfers: s.transfers.filter((x) => x.id !== id) }));
+          if (t) log({ type: "sync", title: "Transfer cancelled", detail: `${t.fileName} · partial data discarded`, status: "info", resource: t.fileName });
+        },
+        retryTransfer: (id) =>
+          set((s) => ({ transfers: s.transfers.map((t) => (t.id === id && t.status === "failed" ? { ...t, status: "queued", error: undefined, speed: demoSpeed(t.size, t.route) } : t)) })),
+        clearCompleted: () => set((s) => ({ transfers: s.transfers.filter((t) => t.status !== "completed") })),
 
         rescanNearby: () => {
           const fresh = buildScenario("default").nearby;

@@ -97,6 +97,11 @@ export interface Transfer {
   encrypted: boolean;
   startedAt: string;
   finishedAt?: string;
+  /** Imports started together (one "Import selected" click). */
+  batch?: string;
+  /** The source copy being pulled — applied to the destination on completion. */
+  replica?: Replica;
+  error?: string;
 }
 
 export type SharePermission = "view" | "download" | "upload";

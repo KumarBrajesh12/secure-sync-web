@@ -8,6 +8,7 @@ import { MoreHorizontal } from "lucide-react";
 import { Toaster } from "sonner";
 import { useDemo } from "@/store/demo-store";
 import { useHydrated } from "@/store/use-hydrated";
+import { useTransferEngine } from "@/store/use-transfer-engine";
 import { ALL_NAV, MOBILE_TABS, findNav } from "@/config/navigation";
 import { AppSidebar, SidebarContent, useNavBadges } from "./app-sidebar";
 import { AppHeader } from "./app-header";
@@ -81,6 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const locked = useDemo((s) => s.session.locked);
   const [nav, setNav] = React.useState(false);
   const [search, setSearch] = React.useState(false);
+  useTransferEngine();
 
   React.useEffect(() => {
     if (hydrated && !signedIn) router.replace("/login/");

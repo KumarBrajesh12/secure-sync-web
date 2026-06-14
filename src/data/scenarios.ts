@@ -78,6 +78,7 @@ export function buildScenario(id: ScenarioId) {
   return {
     scenario: id,
     currentDeviceId,
+    lastComparedAt: new Date(Date.now() - 2 * 60_000).toISOString(),
     devices,
     nearby: seedNearby().filter((n) => !(id === "fresh" && n.id === "nb-1")),
     files,
