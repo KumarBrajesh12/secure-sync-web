@@ -1,78 +1,86 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ArrowDownToLine, CheckCircle2, Download, GitCompare, Lock, RefreshCw, WifiOff } from "lucide-react";
+import { toast } from "sonner";
+import { AlertTriangle, ArrowDownToLine, CheckCircle2, Download, Filter, GitCompare, Loader2, Lock, RefreshCw, X } from "lucide-react";
 import { useDemo, useCurrentDevice } from "@/store/demo-store";
-import { compareManifests, filesOn, type FileDiff, type DiffKind } from "@/lib/sync";
-import { formatBytes, formatDate } from "@/lib/format";
+import { compareManifests, filesOn, type DiffKind } from "@/lib/sync";
+import { formatBytes, timeAgo } from "@/lib/format";
 import { PageHeader, EmptyState, DemoNote } from "@/components/common/page";
-import { FileIcon } from "@/components/common/file-icon";
 import { DeviceIcon, RouteBadge } from "@/components/common/device-icon";
 import { DeviceSwitcher } from "@/components/layout/app-sidebar";
-import { EncryptionBadge } from "@/components/files/file-bits";
+import { DiffRow, KIND, ROW_GRID } from "@/components/sync/diff-row";
+import { EncryptedImportDialog } from "@/components/sync/encrypted-import-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/controls";
+import { Checkbox, Tabs, TabsList, TabsTrigger } from "@/components/ui/controls";
 import { comingSoon } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
-const KIND: Record<DiffKind, { label: string; tone: "primary" | "info" | "danger" | "success" }> = {
-  missing: { label: "Missing here", tone: "primary" },
-  updated: { label: "Newer version", tone: "info" },
-  conflict: { label: "Conflict", tone: "danger" },
-  synced: { label: "In sync", tone: "success" },
-};
-
-function DiffRow({ d }: { d: FileDiff }) {
-  const devices = useDemo((s) => s.devices);
-  const src = devices.find((x) => x.id === d.source?.deviceId);
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_72px_150px_auto] lg:gap-4 2xl:grid-cols-[minmax(0,1fr)_80px_170px_110px_auto]">
-      <div className="flex min-w-0 items-center gap-3">
-        <FileIcon name={d.file.name} size="sm" className={cn(d.kind === "missing" && "opacity-70")} />
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-[13px] font-medium">{d.file.name}</span>
-            {d.file.encrypted && <Lock className="size-3.5 shrink-0 text-primary 2xl:hidden" aria-label="Encrypted" />}
-            <Badge tone={KIND[d.kind].tone} className="hidden sm:inline-flex">{KIND[d.kind].label}</Badge>
-          </div>
-          <div className="truncate text-[12px] text-muted">
-            {d.kind === "missing" && <>Available on {src?.name.replace("Alex's ", "")} · not stored locally</>}
-            {d.kind === "updated" && <>v{d.local?.version} here → v{d.source?.replica.version} on {src?.name.replace("Alex's ", "")}</>}
-            {d.kind === "conflict" && <>Both edited v{d.local?.version} — here and on {src?.name.replace("Alex's ", "")}</>}
-            <span className="lg:hidden"> · {formatBytes(d.file.size)}</span>
-          </div>
-        </div>
-      </div>
-      <span className="hidden text-[13px] text-muted lg:block">{formatBytes(d.file.size)}</span>
-      <span className="hidden min-w-0 items-center gap-2 lg:flex">
-        {src && <DeviceIcon kind={src.kind} online={src.status === "online"} className="size-7 rounded-lg [&_svg]:!size-3.5" />}
-        <span className="truncate text-[13px]">{src?.name.replace("Alex's ", "")}</span>
-      </span>
-      <span className="hidden 2xl:block"><EncryptionBadge encrypted={d.file.encrypted} /></span>
-      <div className="flex items-center justify-end gap-3">
-        <span className="hidden whitespace-nowrap text-[12px] text-muted xl:inline">{formatDate(d.source?.replica.modifiedAt ?? d.file.modifiedAt)}</span>
-        {d.importable ? (
-          <Button size="sm" variant={d.kind === "conflict" ? "outline" : "secondary"} onClick={() => comingSoon(d.kind === "conflict" ? "Resolve conflict" : `Import ${d.file.name}`)}>
-            {d.kind === "conflict" ? "Resolve" : <><ArrowDownToLine /> Import</>}
-          </Button>
-        ) : (
-          <Badge tone="neutral"><WifiOff /> Source offline</Badge>
-        )}
-      </div>
-    </div>
-  );
-}
+type View = "all" | DiffKind | "encrypted";
 
 export default function SyncPage() {
   const files = useDemo((s) => s.files);
   const devices = useDemo((s) => s.devices);
+  const transfers = useDemo((s) => s.transfers);
+  const lastComparedAt = useDemo((s) => s.lastComparedAt);
+  const store = useDemo.getState;
   const current = useCurrentDevice();
-  const [filter, setFilter] = React.useState<"all" | DiffKind>("all");
+
+  const [view, setView] = React.useState<View>("all");
+  const [source, setSource] = React.useState<string | null>(null);
+  const [selected, setSelected] = React.useState<string[]>([]);
+  const [comparing, setComparing] = React.useState(false);
+  const [pendingEnc, setPendingEnc] = React.useState<string[] | null>(null);
+
   const sum = React.useMemo(() => compareManifests(current.id, files, devices), [current.id, files, devices]);
+  const peers = devices.filter((d) => d.trusted && d.id !== current.id);
+  const onlinePeers = peers.filter((d) => d.status === "online");
+
+  const inFlight = React.useMemo(() => {
+    const m = new Map<string, (typeof transfers)[number]>();
+    for (const t of transfers) if (t.to === current.id && t.fileId && ["active", "queued", "paused"].includes(t.status) && !m.has(t.fileId)) m.set(t.fileId, t);
+    return m;
+  }, [transfers, current.id]);
+
   const pending = sum.diffs.filter((d) => d.kind !== "synced");
-  const rows = filter === "all" ? pending : sum.diffs.filter((d) => d.kind === filter);
+  const bySource = (list: typeof sum.diffs) => (source ? list.filter((d) => d.sources.some((s) => s.deviceId === source)) : list);
+  const rows = bySource(
+    view === "all" ? pending : view === "encrypted" ? pending.filter((d) => d.file.encrypted) : sum.diffs.filter((d) => d.kind === view),
+  );
+  const selectableIds = rows.filter((d) => d.importable && (d.kind === "missing" || d.kind === "updated") && !inFlight.has(d.file.id)).map((d) => d.file.id);
+  const sel = selected.filter((id) => selectableIds.includes(id));
+  const selBytes = sum.diffs.filter((d) => sel.includes(d.file.id)).reduce((n, d) => n + d.file.size, 0);
+  const allMissing = sum.missing.filter((d) => d.importable && !inFlight.has(d.file.id)).map((d) => d.file.id);
+
+  const doImport = (ids: string[]) => {
+    const r = store().requestImport(ids);
+    setSelected((s) => s.filter((x) => !ids.includes(x)));
+    if (r.queued) toast(`Importing ${r.queued} ${r.queued === 1 ? "file" : "files"}`, { description: "Content is pulled directly from your other device, encrypted in transit." });
+    if (r.skipped) toast.warning(`${r.skipped} skipped`, { description: "Source offline or already importing." });
+  };
+  const startImport = (ids: string[]) => {
+    if (!ids.length) return;
+    if (sum.diffs.some((d) => ids.includes(d.file.id) && d.file.encrypted)) setPendingEnc(ids);
+    else doImport(ids);
+  };
+  const compare = () => {
+    setComparing(true);
+    setTimeout(() => {
+      store().compareNow();
+      setComparing(false);
+      toast.success("Comparison updated", { description: `${onlinePeers.length} online ${onlinePeers.length === 1 ? "device" : "devices"} checked` });
+    }, 900);
+  };
+
+  const empty = (() => {
+    if (peers.length === 0) return <EmptyState icon={GitCompare} title="No connected devices" description="Pair another device to compare file lists." />;
+    if (rows.length > 0) return null;
+    if (view !== "all" || source) return <EmptyState icon={Filter} title="Nothing in this view" description="Try another filter." action={<Button variant="outline" onClick={() => { setView("all"); setSource(null); }}>Show all differences</Button>} />;
+    if (onlinePeers.length === 0) return <EmptyState icon={AlertTriangle} title="Other devices are offline" description="Showing the last known lists. Bring a device online to import." />;
+    return <EmptyState icon={CheckCircle2} title="Everything is synchronized" description={`${current.name.replace("Alex's ", "")} already has every file your online devices hold.`} />;
+  })();
 
   return (
     <>
@@ -81,32 +89,50 @@ export default function SyncPage() {
         description="Devices compare file lists, not files. Only what this device is missing is shown — you choose what to import."
         actions={
           <>
-            <Button variant="outline" onClick={() => comingSoon("Refresh comparison")}>
-              <RefreshCw /> Compare again
+            <Button variant="outline" onClick={compare} disabled={comparing}>
+              {comparing ? <Loader2 className="animate-spin" /> : <RefreshCw />} Compare again
             </Button>
-            <Button disabled={sum.missing.filter((d) => d.importable).length === 0} onClick={() => comingSoon("Import all missing")}>
-              <Download /> Import all missing
+            <Button disabled={!allMissing.length} onClick={() => startImport(allMissing)}>
+              <Download /> Import all missing{allMissing.length ? ` (${allMissing.length})` : ""}
             </Button>
           </>
         }
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <Card className="p-4">
+        <Card className="h-fit p-4">
           <div className="mb-2 text-[12px] font-medium text-muted">Comparing as</div>
           <DeviceSwitcher />
-          <div className="mb-2 mt-5 text-[12px] font-medium text-muted">Against</div>
+          <div className="mt-2 text-[11px] text-subtle">Last compared {timeAgo(lastComparedAt)}</div>
+          <div className="mb-2 mt-5 flex items-center justify-between text-[12px] font-medium text-muted">
+            <span>Against</span>
+            {source && <button className="text-primary-strong hover:underline" onClick={() => setSource(null)}>All devices</button>}
+          </div>
           <div className="space-y-2">
-            {devices.filter((d) => d.trusted && d.id !== current.id).map((d) => (
-              <div key={d.id} className="flex items-center gap-2.5 rounded-xl border border-border p-2.5">
-                <DeviceIcon kind={d.kind} online={d.status === "online"} className="size-8 rounded-lg [&_svg]:!size-4" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium">{d.name.replace("Alex's ", "")}</div>
-                  <div className="text-[11px] text-muted">{filesOn(d.id, files).length} files · {d.status === "online" ? "list current" : "list from last visit"}</div>
-                </div>
-                {d.status === "online" ? <RouteBadge route={d.route} /> : <Badge tone="neutral">Offline</Badge>}
-              </div>
-            ))}
+            {peers.length === 0 && <p className="text-[12px] text-muted">No other trusted devices.</p>}
+            {peers.map((d) => {
+              const offers = sum.diffs.filter((x) => x.kind !== "synced" && x.sources.some((s) => s.deviceId === d.id)).length;
+              return (
+                <button
+                  key={d.id}
+                  onClick={() => setSource(source === d.id ? null : d.id)}
+                  aria-pressed={source === d.id}
+                  className={cn("flex w-full items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors", source === d.id ? "border-primary bg-primary-light/50" : "border-border hover:border-border-strong")}
+                >
+                  <DeviceIcon kind={d.kind} online={d.status === "online"} className="size-8 rounded-lg [&_svg]:!size-4" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-medium">{d.name.replace("Alex's ", "")}</div>
+                    <div className="text-[11px] text-muted">
+                      {filesOn(d.id, files).length} files · {d.status === "online" ? "list current" : `list from ${timeAgo(d.lastSeen)}`}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    {d.status === "online" ? <RouteBadge route={d.route} /> : <Badge tone="neutral">Offline</Badge>}
+                    {offers > 0 && <span className="text-[11px] font-medium text-primary-strong">{offers} for you</span>}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </Card>
 
@@ -118,40 +144,85 @@ export default function SyncPage() {
               { k: "conflict", n: sum.conflicts.length, icon: AlertTriangle, c: "text-danger bg-danger-light" },
               { k: "synced", n: sum.synced.length, icon: CheckCircle2, c: "text-success bg-success-light" },
             ].map((s) => (
-              <button key={s.k} onClick={() => setFilter(filter === s.k ? "all" : (s.k as DiffKind))} className={cn("flex items-center gap-3 rounded-[var(--radius-card)] border bg-surface p-4 text-left shadow-[var(--shadow-card)] transition-colors", filter === s.k ? "border-primary" : "border-border hover:border-border-strong")}>
-                <span className={cn("flex size-10 items-center justify-center rounded-xl", s.c)}><s.icon className="size-5" /></span>
-                <span>
+              <button key={s.k} onClick={() => setView(view === s.k ? "all" : (s.k as DiffKind))} aria-pressed={view === s.k} className={cn("flex items-center gap-3 rounded-[var(--radius-card)] border bg-surface p-3 text-left shadow-[var(--shadow-card)] transition-colors sm:p-4", view === s.k ? "border-primary" : "border-border hover:border-border-strong")}>
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", s.c)}><s.icon className="size-5" /></span>
+                <span className="min-w-0">
                   <span className="block text-xl font-semibold">{s.n}</span>
-                  <span className="block text-[12px] text-muted">{KIND[s.k as DiffKind].label}</span>
+                  <span className="block truncate text-[12px] text-muted">{KIND[s.k as DiffKind].label}</span>
                 </span>
               </button>
             ))}
           </div>
 
           <Card className="overflow-hidden">
-            <div className="flex flex-col gap-3 border-b border-border p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-              <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+            <div className="flex flex-col gap-3 border-b border-border p-3 sm:p-4 xl:flex-row xl:items-center xl:justify-between">
+              <Tabs value={view} onValueChange={(v) => setView(v as View)}>
                 <TabsList>
                   <TabsTrigger value="all">All differences</TabsTrigger>
                   <TabsTrigger value="missing">Missing</TabsTrigger>
                   <TabsTrigger value="updated">Updated</TabsTrigger>
                   <TabsTrigger value="conflict">Conflicts</TabsTrigger>
+                  <TabsTrigger value="encrypted"><Lock className="size-3.5" /> Encrypted</TabsTrigger>
+                  <TabsTrigger value="synced">In sync</TabsTrigger>
                 </TabsList>
               </Tabs>
-              <span className="text-[12px] text-muted">Newest first · {formatBytes(sum.pendingBytes)} to import</span>
+              <span className="text-[12px] text-muted">Newest first · {formatBytes(sum.pendingBytes)} available to import</span>
             </div>
-            {rows.length === 0 ? (
-              <EmptyState icon={CheckCircle2} title="Everything is synchronized" description={`${current.name.replace("Alex's ", "")} already has every file your online devices hold.`} />
-            ) : (
-              <div className="divide-y divide-border">{rows.map((d) => <DiffRow key={d.file.id} d={d} />)}</div>
+
+            {empty ?? (
+              <>
+                <div className={cn("grid items-center gap-3 border-b border-border bg-surface-muted px-4 py-2.5 text-[12px] font-medium text-muted lg:gap-4", ROW_GRID)}>
+                  <Checkbox
+                    disabled={!selectableIds.length}
+                    checked={selectableIds.length > 0 && sel.length === selectableIds.length ? true : sel.length ? "indeterminate" : false}
+                    onCheckedChange={() => setSelected(sel.length === selectableIds.length ? [] : selectableIds)}
+                    aria-label="Select all importable"
+                  />
+                  <span>File</span>
+                  <span className="hidden lg:block">Size</span>
+                  <span className="hidden lg:block">Source</span>
+                  <span className="hidden 2xl:block">Security</span>
+                  <span className="text-right">{sel.length ? `${sel.length} selected` : ""}</span>
+                </div>
+                <div className="divide-y divide-border">
+                  {rows.map((d) => (
+                    <DiffRow
+                      key={d.file.id}
+                      d={d}
+                      selected={sel.includes(d.file.id)}
+                      onSelect={() => setSelected((s) => (s.includes(d.file.id) ? s.filter((x) => x !== d.file.id) : [...s, d.file.id]))}
+                      transfer={inFlight.get(d.file.id)}
+                      onImport={() => startImport([d.file.id])}
+                      onResolve={() => comingSoon("Resolve conflict")}
+                    />
+                  ))}
+                </div>
+              </>
             )}
           </Card>
           <DemoNote>
             <GitCompare className="mr-1 inline size-3.5" />
-            Comparison runs on demo metadata in this browser. Real devices exchange signed manifests over the LAN or tunnel.
+            Comparison and transfers run on demo metadata in this browser. Real devices exchange signed file lists over Wi-Fi or the secure tunnel.
           </DemoNote>
         </div>
       </div>
+
+      {sel.length > 0 && (
+        <div className="fixed inset-x-3 bottom-20 z-30 mx-auto flex max-w-xl items-center gap-2 rounded-2xl border border-border bg-foreground p-2 pl-4 text-white shadow-[var(--shadow-pop)] animate-fade-in md:bottom-6 lg:left-[248px]">
+          <span className="min-w-0 flex-1 truncate text-[13px]">
+            <span className="font-semibold">{sel.length}</span> {sel.length === 1 ? "file" : "files"} · {formatBytes(selBytes)} to transfer
+          </span>
+          <Button size="icon-sm" variant="ghost" className="text-white hover:bg-white/10 hover:text-white" aria-label="Clear selection" onClick={() => setSelected([])}><X /></Button>
+          <Button size="sm" onClick={() => startImport(sel)}><ArrowDownToLine /> Import selected</Button>
+        </div>
+      )}
+
+      <EncryptedImportDialog
+        open={!!pendingEnc}
+        onOpenChange={(o) => !o && setPendingEnc(null)}
+        diffs={sum.diffs.filter((d) => pendingEnc?.includes(d.file.id))}
+        onConfirm={() => pendingEnc && doImport(pendingEnc)}
+      />
     </>
   );
 }
