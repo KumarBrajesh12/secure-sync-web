@@ -11,11 +11,12 @@ import { DeviceIcon, RouteBadge } from "@/components/common/device-icon";
 import { DeviceSwitcher } from "@/components/layout/app-sidebar";
 import { DiffRow, KIND, ROW_GRID } from "@/components/sync/diff-row";
 import { EncryptedImportDialog } from "@/components/sync/encrypted-import-dialog";
+import { ImportProgressDialog } from "@/components/sync/import-progress-dialog";
+import { ConflictDialog } from "@/components/sync/conflict-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox, Tabs, TabsList, TabsTrigger } from "@/components/ui/controls";
-import { comingSoon } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
 type View = "all" | DiffKind | "encrypted";
@@ -33,6 +34,8 @@ export default function SyncPage() {
   const [selected, setSelected] = React.useState<string[]>([]);
   const [comparing, setComparing] = React.useState(false);
   const [pendingEnc, setPendingEnc] = React.useState<string[] | null>(null);
+  const [batch, setBatch] = React.useState<string | null>(null);
+  const [conflictId, setConflictId] = React.useState<string | null>(null);
 
   const sum = React.useMemo(() => compareManifests(current.id, files, devices), [current.id, files, devices]);
   const peers = devices.filter((d) => d.trusted && d.id !== current.id);
@@ -57,7 +60,7 @@ export default function SyncPage() {
   const doImport = (ids: string[]) => {
     const r = store().requestImport(ids);
     setSelected((s) => s.filter((x) => !ids.includes(x)));
-    if (r.queued) toast(`Importing ${r.queued} ${r.queued === 1 ? "file" : "files"}`, { description: "Content is pulled directly from your other device, encrypted in transit." });
+    if (r.queued) setBatch(r.batch);
     if (r.skipped) toast.warning(`${r.skipped} skipped`, { description: "Source offline or already importing." });
   };
   const startImport = (ids: string[]) => {
@@ -193,7 +196,7 @@ export default function SyncPage() {
                       onSelect={() => setSelected((s) => (s.includes(d.file.id) ? s.filter((x) => x !== d.file.id) : [...s, d.file.id]))}
                       transfer={inFlight.get(d.file.id)}
                       onImport={() => startImport([d.file.id])}
-                      onResolve={() => comingSoon("Resolve conflict")}
+                      onResolve={() => setConflictId(d.file.id)}
                     />
                   ))}
                 </div>
@@ -217,6 +220,16 @@ export default function SyncPage() {
         </div>
       )}
 
+      <ImportProgressDialog batch={batch} onOpenChange={(o) => !o && setBatch(null)} />
+      <ConflictDialog
+        key={conflictId ?? "none"}
+        diff={sum.conflicts.find((d) => d.file.id === conflictId)}
+        onOpenChange={(o) => !o && setConflictId(null)}
+        onResolved={(choice, b) => {
+          if (b) setBatch(b);
+          else toast.success("Conflict resolved", { description: choice === "local" ? "This device's version is now the newest everywhere." : undefined });
+        }}
+      />
       <EncryptedImportDialog
         open={!!pendingEnc}
         onOpenChange={(o) => !o && setPendingEnc(null)}
