@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress, Tabs, TabsList, TabsTrigger } from "@/components/ui/controls";
-import { comingSoon } from "@/lib/demo";
+import { toast } from "sonner";
 
 const GROUPS: Record<string, TransferStatus[]> = {
   active: ["active", "paused"],
@@ -24,12 +24,17 @@ export default function TransfersPage() {
   const transfers = useDemo((s) => s.transfers);
   const devices = useDemo((s) => s.devices);
   const [tab, setTab] = React.useState("active");
+  const { pauseTransfer, resumeTransfer, cancelTransfer, retryTransfer, clearCompleted } = useDemo.getState();
   const name = (id: string) => devices.find((d) => d.id === id)?.name.replace("Alex's ", "") ?? id;
   const rows = transfers.filter((t) => GROUPS[tab].includes(t.status));
 
   return (
     <>
-      <PageHeader title="Transfers" description="File content moving between your devices. Every transfer is encrypted in transit." />
+      <PageHeader
+        title="Transfers"
+        description="File content moving between your devices. Every transfer is encrypted in transit."
+        actions={tab === "completed" && transfers.some((t) => t.status === "completed") ? <Button variant="outline" onClick={clearCompleted}>Clear completed</Button> : undefined}
+      />
       <Card className="overflow-hidden">
         <div className="border-b border-border p-3 sm:p-4">
           <Tabs value={tab} onValueChange={setTab}>
@@ -62,7 +67,7 @@ export default function TransfersPage() {
                       <div className="mt-2 flex items-center gap-3">
                         <Progress value={t.progress} tone={t.status === "failed" ? "danger" : t.status === "paused" ? "warning" : "primary"} className="max-w-md" />
                         <span className="shrink-0 text-[12px] text-muted">
-                          {t.progress}%{t.status === "active" && ` · ${formatSpeed(t.speed)} · ${formatEta(t.size * (1 - t.progress / 100), t.speed)}`}
+                          {Math.round(t.progress)}%{t.status === "active" && ` · ${formatSpeed(t.speed)} · ${formatEta(t.size * (1 - t.progress / 100), t.speed)}`}
                         </span>
                       </div>
                     )}
@@ -71,14 +76,14 @@ export default function TransfersPage() {
                 <div className="flex items-center gap-2 md:justify-end">
                   <RouteBadge route={t.route} />
                   {t.status === "completed" && <Badge tone="success">Completed {t.finishedAt && timeAgo(t.finishedAt)}</Badge>}
-                  {t.status === "failed" && <Badge tone="danger">Interrupted · source offline</Badge>}
+                  {t.status === "failed" && <Badge tone="danger">Interrupted · {t.error ?? "source offline"}</Badge>}
                   {t.status === "paused" && <Badge tone="warning">Paused</Badge>}
                   {t.status === "queued" && <Badge tone="neutral">Queued</Badge>}
                   <div className="ml-auto flex gap-1 md:ml-2">
-                    {t.status === "active" && <Button variant="ghost" size="icon-sm" aria-label="Pause" onClick={() => comingSoon("Pause transfer")}><Pause /></Button>}
-                    {t.status === "paused" && <Button variant="ghost" size="icon-sm" aria-label="Resume" onClick={() => comingSoon("Resume transfer")}><Play /></Button>}
-                    {t.status === "failed" && <Button variant="ghost" size="icon-sm" aria-label="Retry" onClick={() => comingSoon("Retry transfer")}><RotateCcw /></Button>}
-                    {t.status !== "completed" && <Button variant="ghost" size="icon-sm" aria-label="Cancel" onClick={() => comingSoon("Cancel transfer")}><X /></Button>}
+                    {t.status === "active" && <Button variant="ghost" size="icon-sm" aria-label="Pause" onClick={() => pauseTransfer(t.id)}><Pause /></Button>}
+                    {t.status === "paused" && <Button variant="ghost" size="icon-sm" aria-label="Resume" onClick={() => resumeTransfer(t.id)}><Play /></Button>}
+                    {t.status === "failed" && <Button variant="ghost" size="icon-sm" aria-label="Retry" onClick={() => retryTransfer(t.id)}><RotateCcw /></Button>}
+                    {t.status !== "completed" && <Button variant="ghost" size="icon-sm" aria-label="Cancel" onClick={() => { cancelTransfer(t.id); toast(`${t.fileName} cancelled`); }}><X /></Button>}
                   </div>
                 </div>
               </div>

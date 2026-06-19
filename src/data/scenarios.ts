@@ -84,7 +84,8 @@ export function buildScenario(id: ScenarioId) {
     files,
     folders: Array.from(new Set([...files.map((f) => f.folder), "Inbox"])).sort(),
     keys: seedKeys(),
-    transfers: seedTransfers(),
+    // In the fully-synced scenario nothing is still moving.
+    transfers: id === "synced" ? seedTransfers().filter((t) => t.status === "completed") : seedTransfers(),
     shares: seedShares(),
     activity: seedActivity(),
     members: seedMembers(),

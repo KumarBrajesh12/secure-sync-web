@@ -13,6 +13,7 @@ import { DiffRow, KIND, ROW_GRID } from "@/components/sync/diff-row";
 import { EncryptedImportDialog } from "@/components/sync/encrypted-import-dialog";
 import { ImportProgressDialog } from "@/components/sync/import-progress-dialog";
 import { ConflictDialog } from "@/components/sync/conflict-dialog";
+import { DevicePerspectives } from "@/components/sync/device-perspectives";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -103,43 +104,46 @@ export default function SyncPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <Card className="h-fit p-4">
-          <div className="mb-2 text-[12px] font-medium text-muted">Comparing as</div>
-          <DeviceSwitcher />
-          <div className="mt-2 text-[11px] text-subtle">Last compared {timeAgo(lastComparedAt)}</div>
-          <div className="mb-2 mt-5 flex items-center justify-between text-[12px] font-medium text-muted">
-            <span>Against</span>
-            {source && <button className="text-primary-strong hover:underline" onClick={() => setSource(null)}>All devices</button>}
-          </div>
-          <div className="space-y-2">
-            {peers.length === 0 && <p className="text-[12px] text-muted">No other trusted devices.</p>}
-            {peers.map((d) => {
-              const offers = sum.diffs.filter((x) => x.kind !== "synced" && x.sources.some((s) => s.deviceId === d.id)).length;
-              return (
-                <button
-                  key={d.id}
-                  onClick={() => setSource(source === d.id ? null : d.id)}
-                  aria-pressed={source === d.id}
-                  className={cn("flex w-full items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors", source === d.id ? "border-primary bg-primary-light/50" : "border-border hover:border-border-strong")}
-                >
-                  <DeviceIcon kind={d.kind} online={d.status === "online"} className="size-8 rounded-lg [&_svg]:!size-4" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium">{d.name.replace("Alex's ", "")}</div>
-                    <div className="text-[11px] text-muted">
-                      {filesOn(d.id, files).length} files · {d.status === "online" ? "list current" : `list from ${timeAgo(d.lastSeen)}`}
+        <div className="order-2 space-y-4 lg:order-1">
+          <Card className="h-fit p-4">
+            <div className="mb-2 text-[12px] font-medium text-muted">Comparing as</div>
+            <DeviceSwitcher />
+            <div className="mt-2 text-[11px] text-subtle">Last compared {timeAgo(lastComparedAt)}</div>
+            <div className="mb-2 mt-5 flex items-center justify-between text-[12px] font-medium text-muted">
+              <span>Against</span>
+              {source && <button className="text-primary-strong hover:underline" onClick={() => setSource(null)}>All devices</button>}
+            </div>
+            <div className="space-y-2">
+              {peers.length === 0 && <p className="text-[12px] text-muted">No other trusted devices.</p>}
+              {peers.map((d) => {
+                const offers = sum.diffs.filter((x) => x.kind !== "synced" && x.sources.some((s) => s.deviceId === d.id)).length;
+                return (
+                  <button
+                    key={d.id}
+                    onClick={() => setSource(source === d.id ? null : d.id)}
+                    aria-pressed={source === d.id}
+                    className={cn("flex w-full items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors", source === d.id ? "border-primary bg-primary-light/50" : "border-border hover:border-border-strong")}
+                  >
+                    <DeviceIcon kind={d.kind} online={d.status === "online"} className="size-8 rounded-lg [&_svg]:!size-4" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium">{d.name.replace("Alex's ", "")}</div>
+                      <div className="text-[11px] text-muted">
+                        {filesOn(d.id, files).length} files · {d.status === "online" ? "list current" : `list from ${timeAgo(d.lastSeen)}`}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    {d.status === "online" ? <RouteBadge route={d.route} /> : <Badge tone="neutral">Offline</Badge>}
-                    {offers > 0 && <span className="text-[11px] font-medium text-primary-strong">{offers} for you</span>}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
+                    <div className="flex flex-col items-end gap-1">
+                      {d.status === "online" ? <RouteBadge route={d.route} /> : <Badge tone="neutral">Offline</Badge>}
+                      {offers > 0 && <span className="text-[11px] font-medium text-primary-strong">{offers} for you</span>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+          <DevicePerspectives />
+        </div>
 
-        <div className="min-w-0 space-y-4">
+        <div className="order-1 min-w-0 space-y-4 lg:order-2">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
               { k: "missing", n: sum.missing.length, icon: ArrowDownToLine, c: "text-primary bg-primary-light" },
