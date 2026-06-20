@@ -24,20 +24,20 @@ const SAMPLES: ImportMeta[] = [
  * The browser picker gives us File objects — we read ONLY name, size and date.
  * Contents are never read, uploaded or stored by the prototype.
  */
-export function ImportDialog({ open, onOpenChange, defaultFolder }: { open: boolean; onOpenChange: (o: boolean) => void; defaultFolder?: string }) {
+export function ImportDialog({ open, onOpenChange, defaultFolder, defaultEncrypt = false }: { open: boolean; onOpenChange: (o: boolean) => void; defaultFolder?: string; defaultEncrypt?: boolean }) {
   const router = useRouter();
   const folders = useDemo((s) => s.folders);
   const importFiles = useDemo((s) => s.importFiles);
   const device = useCurrentDevice();
   const [items, setItems] = React.useState<ImportMeta[]>([]);
   const [folder, setFolder] = React.useState(defaultFolder ?? "Inbox");
-  const [encrypt, setEncrypt] = React.useState(false);
+  const [encrypt, setEncrypt] = React.useState(defaultEncrypt);
   const [drag, setDrag] = React.useState(false);
   const input = React.useRef<HTMLInputElement>(null);
 
   const reset = () => {
     setItems([]);
-    setEncrypt(false);
+    setEncrypt(defaultEncrypt);
     setFolder(defaultFolder ?? "Inbox");
   };
 

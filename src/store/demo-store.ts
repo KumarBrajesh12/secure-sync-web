@@ -16,6 +16,8 @@ interface Session {
   /** App lock (fingerprint / PIN) — simulated in the browser. */
   locked: boolean;
   onboarded: boolean;
+  /** When the Secure Vault was last unlocked (auto-locks after VAULT_TIMEOUT). */
+  vaultUnlockedAt?: string;
 }
 
 export interface ImportMeta {
@@ -73,6 +75,10 @@ export interface DemoState extends DemoData {
   cancelTransfer: (id: string) => void;
   retryTransfer: (id: string) => void;
   clearCompleted: () => void;
+
+  /* Vault */
+  unlockVault: () => void;
+  lockVault: () => void;
 }
 
 const initialSession: Session = { signedIn: false, locked: false, onboarded: false };
@@ -502,6 +508,16 @@ export const useDemo = create<DemoState>()(
           set((s) => ({ transfers: s.transfers.map((t) => (t.id === id && t.status === "failed" ? { ...t, status: "queued", error: undefined, speed: demoSpeed(t.size, t.route) } : t)) })),
         clearCompleted: () => set((s) => ({ transfers: s.transfers.filter((t) => t.status !== "completed") })),
 
+        /* ---------------- Vault ---------------- */
+        unlockVault: () => {
+          set((s) => ({ session: { ...s.session, vaultUnlockedAt: now() } }));
+          log({ type: "security", title: "Vault unlocked", detail: "Fingerprint verified · auto-locks in 5 minutes", status: "success" });
+        },
+        lockVault: () => {
+          set((s) => ({ session: { ...s.session, vaultUnlockedAt: undefined } }));
+          log({ type: "security", title: "Vault locked", detail: "Decrypted previews cleared from memory", status: "info" });
+        },
+
         rescanNearby: () => {
           const fresh = buildScenario("default").nearby;
           set((s) => {
@@ -525,5 +541,7 @@ export const useDemo = create<DemoState>()(
 );
 
 /** Convenience selectors */
+export const VAULT_TIMEOUT = 5 * 60_000;
+
 export const useCurrentDevice = () => useDemo((s) => s.devices.find((d) => d.id === s.currentDeviceId) ?? s.devices[0]);
 export const useDevice = (id?: DeviceId) => useDemo((s) => s.devices.find((d) => d.id === id));
