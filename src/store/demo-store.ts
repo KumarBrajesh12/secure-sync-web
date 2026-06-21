@@ -76,6 +76,11 @@ export interface DemoState extends DemoData {
   retryTransfer: (id: string) => void;
   clearCompleted: () => void;
 
+  /* Keys */
+  rotateKey: (id: string) => void;
+  setKeyRecovery: (id: string, on: boolean) => void;
+  destroyKey: (id: string) => void;
+
   /* Vault */
   unlockVault: () => void;
   lockVault: () => void;
@@ -507,6 +512,31 @@ export const useDemo = create<DemoState>()(
         retryTransfer: (id) =>
           set((s) => ({ transfers: s.transfers.map((t) => (t.id === id && t.status === "failed" ? { ...t, status: "queued", error: undefined, speed: demoSpeed(t.size, t.route) } : t)) })),
         clearCompleted: () => set((s) => ({ transfers: s.transfers.filter((t) => t.status !== "completed") })),
+
+        /* ---------------- Keys ---------------- */
+        rotateKey: (id) => {
+          const k = get().keys.find((x) => x.id === id);
+          if (!k || k.status === "destroyed") return;
+          const next: KeyRecord = { ...k, id: uid("k"), version: k.version + 1, status: k.status === "retained" ? "retained" : "active", createdAt: now(), lastUsedAt: now() };
+          set((s) => ({
+            keys: [next, ...s.keys.map((x) => (x.id === id ? { ...x, status: "rotated" as const } : x))],
+            files: s.files.map((f) => (f.keyId === id ? { ...f, keyId: next.id } : f)),
+          }));
+          log({ type: "encryption", title: "Key rotated", detail: `${k.fileName} re-encrypted with key v${next.version} · old key retired`, status: "success", resource: k.fileName, deviceId: k.deviceId });
+        },
+
+        setKeyRecovery: (id, on) => {
+          const k = get().keys.find((x) => x.id === id);
+          set((s) => ({ keys: s.keys.map((x) => (x.id === id ? { ...x, recovery: on } : x)) }));
+          log({ type: "encryption", title: on ? "Recovery enabled" : "Recovery disabled", detail: `${k?.fileName} · ${on ? "included in your encrypted recovery kit" : "removed from recovery kit"}`, status: "info", resource: k?.fileName });
+        },
+
+        destroyKey: (id) => {
+          const k = get().keys.find((x) => x.id === id);
+          if (!k) return;
+          set((s) => ({ keys: s.keys.map((x) => (x.id === id ? { ...x, status: "destroyed" as const, recovery: false } : x)) }));
+          log({ type: "security", title: "Key permanently destroyed", detail: `${k.fileName} · any remaining encrypted copies are now unrecoverable`, status: "warning", resource: k.fileName, deviceId: k.deviceId });
+        },
 
         /* ---------------- Vault ---------------- */
         unlockVault: () => {
