@@ -460,7 +460,7 @@ export const useDemo = create<DemoState>()(
               if (t.status === "queued" && slots > 0 && online(t.from)) {
                 slots--;
                 changed = true;
-                return { ...t, status: "active" as const, startedAt: now() };
+                return { ...t, status: "active" as const, startedAt: now(), speed: t.speed || demoSpeed(t.size, t.route) };
               }
               if (t.status !== "active") return t;
               changed = true;
@@ -469,14 +469,15 @@ export const useDemo = create<DemoState>()(
                 failed.push(f);
                 return f;
               }
+              const speed = t.speed || demoSpeed(t.size, t.route);
               const jitter = 0.85 + Math.random() * 0.3;
-              const progress = Math.min(100, t.progress + ((t.speed * jitter * dt) / 1000 / t.size) * 100);
+              const progress = Math.min(100, t.progress + ((speed * jitter * dt) / 1000 / t.size) * 100);
               if (progress >= 100) {
                 const f = { ...t, progress: 100, status: "completed" as const, finishedAt: now() };
                 completed.push(f);
                 return f;
               }
-              return { ...t, progress };
+              return { ...t, progress, speed };
             })
             .reverse();
           if (!changed) return { completed, failed };
