@@ -109,7 +109,11 @@ export type ShareStatus = "active" | "pending" | "expired" | "revoked";
 
 export interface Share {
   id: string;
+  fileId?: string;
   fileName: string;
+  size?: number;
+  /** Single-use invitation code the recipient enters (demo value). */
+  code?: string;
   direction: "outgoing" | "incoming";
   person: string;
   contact: string;

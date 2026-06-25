@@ -6,6 +6,7 @@ import { useDemo } from "@/store/demo-store";
 import { ImportDialog } from "@/components/files/import-dialog";
 import { PromptDialog } from "@/components/common/prompt-dialog";
 import { PairDialog } from "@/components/devices/pair-dialog";
+import { CreateShareDialog } from "@/components/sharing/create-share-dialog";
 
 /** Dialogs that can be opened from anywhere (header, overview, quick actions). */
 export function GlobalDialogs() {
@@ -36,6 +37,7 @@ export function GlobalDialogs() {
           toast.success(`Folder “${v}” created`);
         }}
       />
+      <CreateShareDialog open={dialog?.kind === "share"} fileId={dialog?.kind === "share" ? dialog.fileId : undefined} onOpenChange={(o) => !o && close()} />
       <PairDialog open={dialog?.kind === "pair"} initialNearbyId={dialog?.kind === "pair" ? dialog.nearbyId : undefined} onOpenChange={(o) => !o && close()} />
     </>
   );

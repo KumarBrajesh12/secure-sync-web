@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { ActivityEvent, Device, DeviceId, FileItem, KeyRecord, Notification, ScenarioId, Transfer } from "@/types";
+import type { ActivityEvent, Device, DeviceId, FileItem, KeyRecord, Notification, ScenarioId, Share, SharePermission, Transfer } from "@/types";
 import { compareManifests } from "@/lib/sync";
 import { buildScenario, type DemoData } from "@/data/scenarios";
 
@@ -75,6 +75,15 @@ export interface DemoState extends DemoData {
   cancelTransfer: (id: string) => void;
   retryTransfer: (id: string) => void;
   clearCompleted: () => void;
+
+  /* Sharing */
+  createShare: (o: { fileId: string; person: string; contact: string; permission: SharePermission; expiresInHours?: number; oneTime: boolean; decryptGranted: boolean }) => Share | undefined;
+  revokeShare: (id: string) => void;
+  extendShare: (id: string, hours: number) => void;
+  setSharePermission: (id: string, p: SharePermission) => void;
+  markShareAccepted: (id: string) => void;
+  acceptIncoming: (id: string) => void;
+  declineIncoming: (id: string) => void;
 
   /* Keys */
   rotateKey: (id: string) => void;
@@ -513,6 +522,95 @@ export const useDemo = create<DemoState>()(
         retryTransfer: (id) =>
           set((s) => ({ transfers: s.transfers.map((t) => (t.id === id && t.status === "failed" ? { ...t, status: "queued", error: undefined, speed: demoSpeed(t.size, t.route) } : t)) })),
         clearCompleted: () => set((s) => ({ transfers: s.transfers.filter((t) => t.status !== "completed") })),
+
+        /* ---------------- Sharing ---------------- */
+        createShare: (o) => {
+          const f = get().files.find((x) => x.id === o.fileId);
+          if (!f) return;
+          const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+          const part = () => Array.from({ length: 4 }, () => a[Math.floor(Math.random() * a.length)]).join("");
+          const share: Share = {
+            id: uid("s"),
+            fileId: f.id,
+            fileName: f.name,
+            size: f.size,
+            code: `SHARE-${part()}-${part()}`,
+            direction: "outgoing",
+            person: o.person,
+            contact: o.contact,
+            createdAt: now(),
+            expiresAt: o.expiresInHours ? new Date(Date.now() + o.expiresInHours * 3_600_000).toISOString() : undefined,
+            permission: o.permission,
+            encrypted: f.encrypted,
+            decryptGranted: f.encrypted && o.decryptGranted,
+            oneTime: o.oneTime,
+            status: "pending",
+          };
+          set((s) => ({ shares: [share, ...s.shares] }));
+          log({ type: "share", title: "Share invitation created", detail: `${f.name} → ${o.person} · ${o.permission}${o.oneTime ? " · one-time" : ""}${share.decryptGranted ? " · decryption granted" : ""}`, status: "success", resource: f.name });
+          return share;
+        },
+        revokeShare: (id) => {
+          const sh = get().shares.find((x) => x.id === id);
+          set((s) => ({ shares: s.shares.map((x) => (x.id === id ? { ...x, status: "revoked" as const } : x)) }));
+          log({ type: "share", title: "Access revoked", detail: `${sh?.fileName} · ${sh?.person} can no longer open the tunnel`, status: "warning", resource: sh?.fileName });
+        },
+        extendShare: (id, hours) => {
+          set((s) => ({
+            shares: s.shares.map((x) => {
+              if (x.id !== id) return x;
+              const base = Math.max(Date.now(), x.expiresAt ? new Date(x.expiresAt).getTime() : Date.now());
+              return { ...x, expiresAt: new Date(base + hours * 3_600_000).toISOString(), status: x.status === "expired" ? ("active" as const) : x.status };
+            }),
+          }));
+          const sh = get().shares.find((x) => x.id === id);
+          log({ type: "share", title: "Expiry extended", detail: `${sh?.fileName} · +${hours < 48 ? `${hours}h` : `${hours / 24} days`}`, status: "info", resource: sh?.fileName });
+        },
+        setSharePermission: (id, p) => {
+          set((s) => ({ shares: s.shares.map((x) => (x.id === id ? { ...x, permission: p } : x)) }));
+          const sh = get().shares.find((x) => x.id === id);
+          log({ type: "share", title: "Permission changed", detail: `${sh?.fileName} · ${sh?.person} can now ${p}`, status: "info", resource: sh?.fileName });
+        },
+        markShareAccepted: (id) => {
+          const sh = get().shares.find((x) => x.id === id);
+          set((s) => ({ shares: s.shares.map((x) => (x.id === id ? { ...x, status: "active" as const } : x)) }));
+          log({ type: "share", title: "Recipient connected", detail: `${sh?.person} completed the two-way handshake for ${sh?.fileName}`, status: "success", resource: sh?.fileName });
+        },
+        acceptIncoming: (id) => {
+          const sh = get().shares.find((x) => x.id === id);
+          if (!sh) return;
+          const dev = get().currentDeviceId;
+          const fid = uid("f");
+          const file: FileItem = {
+            id: fid,
+            name: sh.fileName,
+            size: sh.size ?? 2 * 1024 ** 2,
+            folder: "Shared with me",
+            createdAt: now(),
+            modifiedAt: now(),
+            encrypted: sh.encrypted,
+            favorite: false,
+            origin: dev,
+            replicas: { [dev]: { version: 1, hash: hash(), modifiedAt: now() } },
+          };
+          let key: KeyRecord | undefined;
+          if (sh.encrypted && sh.decryptGranted) {
+            key = newKey(file, dev);
+            file.keyId = key.id;
+          }
+          set((s) => ({
+            shares: s.shares.map((x) => (x.id === id ? { ...x, status: "active" as const, fileId: fid } : x)),
+            files: sh.permission === "upload" ? s.files : [file, ...s.files],
+            keys: key && sh.permission !== "upload" ? [key, ...s.keys] : s.keys,
+            folders: s.folders.includes("Shared with me") ? s.folders : [...s.folders, "Shared with me"].sort(),
+          }));
+          log({ type: "share", title: "Share accepted", detail: `${sh.fileName} from ${sh.person}${sh.permission === "upload" ? " · you can upload to it" : " · saved to Shared with me"}`, status: "success", resource: sh.fileName });
+        },
+        declineIncoming: (id) => {
+          const sh = get().shares.find((x) => x.id === id);
+          set((s) => ({ shares: s.shares.map((x) => (x.id === id ? { ...x, status: "revoked" as const } : x)) }));
+          log({ type: "share", title: "Share declined", detail: `${sh?.fileName} from ${sh?.person}`, status: "info", resource: sh?.fileName });
+        },
 
         /* ---------------- Keys ---------------- */
         rotateKey: (id) => {

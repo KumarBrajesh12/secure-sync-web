@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { FileItem } from "@/types";
 import { useDemo, useCurrentDevice } from "@/store/demo-store";
+import { useUI } from "@/store/ui-store";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -129,7 +130,7 @@ export function useFileActions(opts: { onDetails?: (id: string) => void } = {}) 
           setPending({ kind: "decrypt", file: first });
           break;
         case "share":
-          toast(`Share ${first.name}`, { description: "Secure sharing arrives with the Shared Files flow.", action: { label: "Open", onClick: () => router.push("/app/shared/") } });
+          useUI.getState().open({ kind: "share", fileId: first.id });
           break;
         case "delete":
           setPending({ kind: "delete", ids });
