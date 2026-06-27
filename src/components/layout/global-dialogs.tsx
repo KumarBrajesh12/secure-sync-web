@@ -21,7 +21,7 @@ export function GlobalDialogs() {
         key={dialog?.kind === "import" ? `${dialog.folder ?? "inbox"}-${dialog.encrypt ? 1 : 0}` : "closed"}
         open={dialog?.kind === "import"}
         defaultFolder={dialog?.kind === "import" ? dialog.folder : undefined}
-        defaultEncrypt={dialog?.kind === "import" ? dialog.encrypt : false}
+        defaultEncrypt={dialog?.kind === "import" ? dialog.encrypt : undefined}
         onOpenChange={(o) => !o && close()}
       />
       <PromptDialog

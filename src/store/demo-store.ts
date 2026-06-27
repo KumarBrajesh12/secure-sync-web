@@ -20,6 +20,50 @@ interface Session {
   vaultUnlockedAt?: string;
 }
 
+export interface Prefs {
+  displayName: string;
+  email: string;
+  defaultView: "List" | "Grid";
+  dateFormat: "Relative" | "Absolute";
+  showPreviews: boolean;
+  biometric: boolean;
+  autoLock: "1 min" | "5 min" | "15 min" | "Never";
+  encryptDefault: "Ask each time" | "Encrypt" | "Standard";
+  requireUnlockToDecrypt: boolean;
+  keepKeys: boolean;
+  hideFromSystem: boolean;
+  blockScreenshots: boolean;
+  securityNotifications: boolean;
+  binRetention: "7 days" | "30 days" | "90 days" | "Never";
+  autoCleanup: boolean;
+  cacheBytes: number;
+  passwordChangedAt: string;
+  pinChangedAt: string;
+  endedSessions: string[];
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  displayName: "Alex Morgan",
+  email: "alex@morgan.studio",
+  defaultView: "List",
+  dateFormat: "Relative",
+  showPreviews: true,
+  biometric: true,
+  autoLock: "5 min",
+  encryptDefault: "Ask each time",
+  requireUnlockToDecrypt: true,
+  keepKeys: true,
+  hideFromSystem: true,
+  blockScreenshots: true,
+  securityNotifications: true,
+  binRetention: "30 days",
+  autoCleanup: false,
+  cacheBytes: 42 * 1024 ** 2,
+  passwordChangedAt: new Date(Date.now() - 92 * 86_400_000).toISOString(),
+  pinChangedAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
+  endedSessions: [],
+};
+
 export interface ImportMeta {
   name: string;
   size: number;
@@ -28,6 +72,9 @@ export interface ImportMeta {
 
 export interface DemoState extends DemoData {
   session: Session;
+  prefs: Prefs;
+  setPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => void;
+  emptyRecycleBin: () => number;
 
   setCurrentDevice: (id: DeviceId) => void;
   loadScenario: (id: ScenarioId) => void;
@@ -169,11 +216,23 @@ export const useDemo = create<DemoState>()(
       return {
         ...buildScenario("default"),
         session: initialSession,
+        prefs: DEFAULT_PREFS,
         log,
+
+        setPref: (key, value) => set((s) => ({ prefs: { ...s.prefs, [key]: value } })),
+
+        emptyRecycleBin: () => {
+          const bin = get().files.filter((f) => f.deletedAt);
+          if (!bin.length) return 0;
+          set((s) => ({ files: s.files.filter((f) => !f.deletedAt) }));
+          const enc = bin.filter((f) => f.encrypted).length;
+          log({ type: "file", title: "Recycle bin emptied", detail: `${bin.length} ${bin.length === 1 ? "file" : "files"} permanently deleted${enc ? ` · ${enc} ${enc === 1 ? "key" : "keys"} still retained` : ""}`, status: "warning" });
+          return bin.length;
+        },
 
         setCurrentDevice: (id) => set({ currentDeviceId: id }),
         loadScenario: (id) => set((s) => ({ ...buildScenario(id), session: s.session })),
-        resetDemo: () => set((s) => ({ ...buildScenario("default"), session: { ...s.session, locked: false } })),
+        resetDemo: () => set((s) => ({ ...buildScenario("default"), prefs: DEFAULT_PREFS, session: { ...s.session, locked: false, vaultUnlockedAt: undefined } })),
 
         signIn: () => set((s) => ({ session: { ...s.session, signedIn: true, locked: false } })),
         signOut: () => set((s) => ({ session: { ...s.session, signedIn: false } })),
@@ -272,11 +331,15 @@ export const useDemo = create<DemoState>()(
         deleteFiles: (ids) => {
           const names = get().files.filter((f) => ids.includes(f.id)).map((f) => f.name);
           mapFiles(ids, (f) => ({ ...f, deletedAt: now(), favorite: false }));
-          // Keys are never deleted with the file — they're retained on their device.
-          set((s) => ({ keys: s.keys.map((k) => (ids.includes(k.fileId) && k.status === "active" ? { ...k, status: "retained" } : k)) }));
+          // By default keys are kept when a file is deleted; the user can opt out in Security settings.
+          const keep = get().prefs.keepKeys;
+          set((s) => ({ keys: s.keys.map((k) => (ids.includes(k.fileId) && k.status === "active" ? { ...k, status: keep ? "retained" : "destroyed" } : k)) }));
           log({ type: "file", title: ids.length === 1 ? "Moved to recycle bin" : `${ids.length} files moved to recycle bin`, detail: names.slice(0, 3).join(", "), status: "info", resource: names[0] });
           const retained = get().files.filter((f) => ids.includes(f.id) && f.encrypted).length;
-          if (retained) log({ type: "encryption", title: "Keys retained", detail: `${retained} encryption ${retained === 1 ? "key" : "keys"} kept on device after deletion`, status: "info" });
+          if (retained)
+            log(get().prefs.keepKeys
+              ? { type: "encryption", title: "Keys retained", detail: `${retained} encryption ${retained === 1 ? "key" : "keys"} kept on device after deletion`, status: "info" }
+              : { type: "encryption", title: "Keys destroyed", detail: `${retained} encryption ${retained === 1 ? "key" : "keys"} destroyed with the deleted files`, status: "warning" });
         },
 
         restoreFile: (id) => {
@@ -673,4 +736,12 @@ export const useDemo = create<DemoState>()(
 export const VAULT_TIMEOUT = 5 * 60_000;
 
 export const useCurrentDevice = () => useDemo((s) => s.devices.find((d) => d.id === s.currentDeviceId) ?? s.devices[0]);
+/** Display name / email / initials from saved preferences. */
+export const useProfile = () => {
+  const name = useDemo((s) => s.prefs.displayName);
+  const email = useDemo((s) => s.prefs.email);
+  const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  return { name, email, initials };
+};
+
 export const useDevice = (id?: DeviceId) => useDemo((s) => s.devices.find((d) => d.id === id));

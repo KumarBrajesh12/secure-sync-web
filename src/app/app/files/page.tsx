@@ -47,7 +47,8 @@ function FilesInner() {
   const current = useCurrentDevice();
   const openDialog = useUI((s) => s.open);
 
-  const [view, setView] = React.useState<View>("list");
+  const prefs = useDemo((s) => s.prefs);
+  const [view, setView] = React.useState<View>(prefs.defaultView === "Grid" ? "grid" : "list");
   const [scope, setScope] = React.useState<Scope>("all");
   const [q, setQ] = React.useState("");
   const [folder, setFolder] = React.useState<string | null>(null);
@@ -63,7 +64,7 @@ function FilesInner() {
   );
   const { run, dialogs } = useFileActions({ onDetails: showDetails });
 
-  const live = files.filter((f) => !f.deletedAt);
+  const live = files.filter((f) => !f.deletedAt && (prefs.showPreviews || f.replicas[current.id]));
   let shown = live
     .filter((f) => (scope === "local" ? f.replicas[current.id] : scope === "favorites" ? f.favorite : true))
     .filter((f) => !folder || f.folder === folder)

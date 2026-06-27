@@ -16,8 +16,15 @@ export function formatSpeed(bps: number) {
   return `${formatBytes(bps)}/s`;
 }
 
+/** Set by the app from the user's "Date format" preference. */
+let absoluteDates = false;
+export function setAbsoluteDates(on: boolean) {
+  absoluteDates = on;
+}
+
 export function timeAgo(iso: string) {
   const d = new Date(iso);
+  if (absoluteDates) return format(d, "d MMM, h:mm a");
   const diff = Date.now() - d.getTime();
   if (diff < 60_000) return "just now";
   return `${formatDistanceToNowStrict(d)} ago`;

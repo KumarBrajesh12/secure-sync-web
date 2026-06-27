@@ -16,10 +16,9 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
-import { useDemo, useCurrentDevice } from "@/store/demo-store";
+import { useDemo, useCurrentDevice, useProfile } from "@/store/demo-store";
 import { compareManifests, filesOn, bytesOn } from "@/lib/sync";
 import { formatBytes, formatDate, greeting, timeAgo } from "@/lib/format";
-import { USER } from "@/data/seed";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +38,7 @@ export default function OverviewPage() {
   const activity = useDemo((s) => s.activity);
   const nearby = useDemo((s) => s.nearby);
   const current = useCurrentDevice();
+  const profile = useProfile();
   const openDialog = useUI((s) => s.open);
   const lock = useDemo((s) => s.lock);
 
@@ -57,7 +57,7 @@ export default function OverviewPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
-            {greeting()}, {USER.name.split(" ")[0]}
+            {greeting()}, {profile.name.split(" ")[0]}
           </h1>
           <p className="mt-1 text-muted">
             {pending === 0 ? "Your private workspace is in sync." : `${pending} ${pending === 1 ? "difference needs" : "differences need"} your attention.`}{" "}

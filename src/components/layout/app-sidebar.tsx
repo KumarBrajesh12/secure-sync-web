@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronsUpDown, CloudOff, Lock, LogOut, Palette, Settings, ShieldCheck } from "lucide-react";
 import { NAV, findNav, type NavItem } from "@/config/navigation";
-import { useDemo, useCurrentDevice } from "@/store/demo-store";
+import { useDemo, useCurrentDevice, useProfile } from "@/store/demo-store";
 import { compareManifests, bytesOn, PRIVATE_QUOTA } from "@/lib/sync";
 import { formatBytes } from "@/lib/format";
 import { USER } from "@/data/seed";
@@ -90,13 +90,14 @@ export function ProfileMenu({ children, align = "start" }: { children: React.Rea
   const router = useRouter();
   const lock = useDemo((s) => s.lock);
   const signOut = useDemo((s) => s.signOut);
+  const profile = useProfile();
   return (
     <Menu>
       <MenuTrigger asChild>{children}</MenuTrigger>
       <MenuContent align={align} className="w-[240px]">
         <div className="px-2.5 py-2">
-          <div className="text-[13px] font-medium">{USER.name}</div>
-          <div className="text-[12px] text-muted">{USER.email}</div>
+          <div className="text-[13px] font-medium">{profile.name}</div>
+          <div className="text-[12px] text-muted">{profile.email}</div>
         </div>
         <MenuSeparator />
         <MenuItem onSelect={() => router.push("/app/settings/account/")}>
@@ -134,6 +135,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const files = useDemo((s) => s.files);
   const used = bytesOn(current.id, files);
   const quota = PRIVATE_QUOTA;
+  const profile = useProfile();
 
   return (
     <div className="flex h-full flex-col">
@@ -172,9 +174,9 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <DeviceSwitcher />
         <ProfileMenu>
           <button className="flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-surface-muted">
-            <span className="flex size-8 items-center justify-center rounded-full bg-foreground text-[12px] font-semibold text-white">{USER.initials}</span>
+            <span className="flex size-8 items-center justify-center rounded-full bg-foreground text-[12px] font-semibold text-white">{profile.initials}</span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium">{USER.name}</span>
+              <span className="block truncate text-[13px] font-medium">{profile.name}</span>
               <span className="block truncate text-[11px] text-muted">{USER.plan}</span>
             </span>
             <ChevronsUpDown className="size-4 text-subtle" />

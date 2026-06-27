@@ -15,7 +15,8 @@ export function LockScreen() {
   const unlock = useDemo((s) => s.unlock);
   const device = useCurrentDevice();
   const [state, setState] = React.useState<"idle" | "scanning" | "ok">("idle");
-  const [mode, setMode] = React.useState<"bio" | "pin">("bio");
+  const biometric = useDemo((s) => s.prefs.biometric);
+  const [mode, setMode] = React.useState<"bio" | "pin">(biometric ? "bio" : "pin");
   const [pin, setPin] = React.useState("");
 
   const scan = () => {
@@ -82,9 +83,9 @@ export function LockScreen() {
         <p className="mt-5 h-5 text-[13px] text-muted">
           {state === "scanning" ? "Verifying…" : state === "ok" ? "Unlocked" : mode === "bio" ? "Touch the sensor to unlock" : "Enter any 4 digits (demo)"}
         </p>
-        <Button variant="link" className="mt-4" onClick={() => { setMode(mode === "bio" ? "pin" : "bio"); setPin(""); setState("idle"); }}>
+        {biometric && <Button variant="link" className="mt-4" onClick={() => { setMode(mode === "bio" ? "pin" : "bio"); setPin(""); setState("idle"); }}>
           {mode === "bio" ? <><KeyRound className="!size-4" /> Use PIN instead</> : <><Fingerprint className="!size-4" /> Use fingerprint</>}
-        </Button>
+        </Button>}
         <p className="mt-8 text-[11px] text-subtle">Demo · biometric check is simulated in the browser prototype</p>
       </div>
     </div>

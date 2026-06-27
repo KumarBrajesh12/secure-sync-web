@@ -9,6 +9,8 @@ import { Toaster } from "sonner";
 import { useDemo } from "@/store/demo-store";
 import { useHydrated } from "@/store/use-hydrated";
 import { useTransferEngine } from "@/store/use-transfer-engine";
+import { useIdleLock } from "@/store/use-idle-lock";
+import { setAbsoluteDates } from "@/lib/format";
 import { ALL_NAV, MOBILE_TABS, findNav } from "@/config/navigation";
 import { AppSidebar, SidebarContent, useNavBadges } from "./app-sidebar";
 import { AppHeader } from "./app-header";
@@ -83,6 +85,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [nav, setNav] = React.useState(false);
   const [search, setSearch] = React.useState(false);
   useTransferEngine();
+  useIdleLock();
+  const dateFormat = useDemo((s) => s.prefs.dateFormat);
+  setAbsoluteDates(dateFormat === "Absolute");
 
   React.useEffect(() => {
     if (hydrated && !signedIn) router.replace("/login/");

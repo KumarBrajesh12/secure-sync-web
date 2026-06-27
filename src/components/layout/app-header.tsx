@@ -4,10 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, ChevronRight, FlaskConical, Menu as MenuIcon, RotateCcw, Search, Wifi, WifiOff, Globe } from "lucide-react";
-import { useDemo, useCurrentDevice } from "@/store/demo-store";
+import { useDemo, useCurrentDevice, useProfile } from "@/store/demo-store";
 import { findNav, SETTINGS_TABS } from "@/config/navigation";
 import { SCENARIOS } from "@/data/scenarios";
-import { USER } from "@/data/seed";
 import { timeAgo } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
@@ -148,6 +147,7 @@ function Notifications() {
 }
 
 export function AppHeader({ onOpenNav, onOpenSearch }: { onOpenNav: () => void; onOpenSearch: () => void }) {
+  const profile = useProfile();
   return (
     <header className="sticky top-0 z-20 flex h-[60px] items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:gap-3 sm:px-6 lg:h-[68px] lg:px-8">
       <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label="Open navigation" onClick={onOpenNav}>
@@ -174,7 +174,7 @@ export function AppHeader({ onOpenNav, onOpenSearch }: { onOpenNav: () => void; 
       <Notifications />
       <ProfileMenu align="end">
         <button className="ml-1 flex size-9 items-center justify-center rounded-full bg-foreground text-[12px] font-semibold text-white" aria-label="Account menu">
-          {USER.initials}
+          {profile.initials}
         </button>
       </ProfileMenu>
     </header>
