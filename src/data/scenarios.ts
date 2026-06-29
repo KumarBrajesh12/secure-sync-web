@@ -7,6 +7,7 @@ import {
   seedMembers,
   seedNearby,
   seedNotifications,
+  seedOrg,
   seedShares,
   seedTransfers,
 } from "./seed";
@@ -89,6 +90,7 @@ export function buildScenario(id: ScenarioId) {
     shares: seedShares(),
     activity: seedActivity(),
     members: seedMembers(),
+    org: seedOrg(),
     notifications: seedNotifications(),
   };
 }

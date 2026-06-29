@@ -1,5 +1,8 @@
 import type {
   ActivityEvent,
+  DeviceRequest,
+  Infra,
+  OrgPolicies,
   Device,
   FileItem,
   KeyRecord,
@@ -304,6 +307,37 @@ export const seedMembers = (): Member[] => [
   { id: "m-7", name: "Omar Haddad", email: "omar@morgan.studio", team: "Engineering", role: "Admin", devices: 2, status: "active", lastActive: ago(2 * HOUR) },
   { id: "m-8", name: "Grace Liu", email: "grace@morgan.studio", team: "Finance", role: "Member", devices: 0, status: "invited", lastActive: ago(2 * DAY) },
 ];
+
+export const seedOrg = (): { teams: string[]; requests: DeviceRequest[]; policies: OrgPolicies; infra: Infra } => ({
+  teams: ["Design", "Engineering", "Finance", "Leadership", "Legal"],
+  requests: [
+    { id: "r-1", memberId: "m-6", device: "Sofia's Pixel 8", platform: "Android", at: ago(35 * MIN) },
+    { id: "r-2", memberId: "m-3", device: "Priya's MacBook Air", platform: "macOS", at: ago(3 * HOUR) },
+  ],
+  policies: {
+    encryptSensitive: true,
+    encryptAll: false,
+    minUnlock: "Biometric + PIN",
+    approveDevices: true,
+    remoteAccess: true,
+    revokeInactive: "90 days",
+    internalOnly: false,
+    inviteExpiry: "24 hours",
+    externalDecrypt: false,
+    recoveryKit: true,
+    auditRetention: "1 year",
+  },
+  infra: {
+    mode: "self-hosted",
+    coordinatorUrl: "https://sync.morgan.studio",
+    relays: [
+      { id: "fra", name: "Relay · Frankfurt", region: "eu-central", enabled: true, uptime: 99.9, latency: 48 },
+      { id: "bom", name: "Relay · Mumbai", region: "ap-south", enabled: true, uptime: 99.4, latency: 112 },
+      { id: "iad", name: "Relay · Virginia", region: "us-east", enabled: false, uptime: 99.95, latency: 186 },
+    ],
+    lastCheck: ago(4 * MIN),
+  },
+});
 
 export const seedNotifications = (): Notification[] => [
   { id: "n-1", title: "3 files missing on this device", body: "Your Android Phone has files this MacBook doesn't. Review and import.", at: ago(2 * MIN), read: false, tone: "warning", href: "/app/sync/" },

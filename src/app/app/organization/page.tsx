@@ -26,6 +26,9 @@ export default function OrganizationPage() {
   const members = useDemo((s) => s.members);
   const active = members.filter((m) => m.status === "active");
   const devices = members.reduce((n, m) => n + m.devices, 0);
+  const requests = useDemo((s) => s.org.requests);
+  const policies = useDemo((s) => s.org.policies);
+  const compliance = Math.round(([policies.encryptSensitive, policies.approveDevices, policies.recoveryKit, !policies.externalDecrypt, policies.minUnlock !== "PIN"].filter(Boolean).length / 5) * 100);
 
   return (
     <>
@@ -33,13 +36,18 @@ export default function OrganizationPage() {
         eyebrow={<Badge tone="primary"><Building2 /> Business edition</Badge>}
         title={USER.org}
         description="Admins manage people, devices and policies — never the content of anyone's files."
-        actions={<Button asChild><Link href="/app/members/">Invite members <ArrowRight /></Link></Button>}
+        actions={
+          <>
+            {requests.length > 0 && <Button variant="outline" asChild><Link href="/app/members/">{requests.length} device {requests.length === 1 ? "approval" : "approvals"}</Link></Button>}
+            <Button asChild><Link href="/app/members/">Manage members <ArrowRight /></Link></Button>
+          </>
+        }
       />
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Members" value={members.length} icon={Users} hint={`${active.length} active`} />
-        <StatCard label="Registered devices" value={devices} icon={Laptop} tone="info" hint="3 offline > 7 days" />
+        <StatCard label="Registered devices" value={devices} icon={Laptop} tone="info" hint={requests.length ? `${requests.length} awaiting approval` : "All approved"} />
         <StatCard label="Data on member devices" value="447 GB" icon={HardDrive} tone="warning" hint="Never stored centrally" />
-        <StatCard label="Policy compliance" value="94%" icon={ShieldCheck} tone="success" hint="1 device needs update" />
+        <StatCard label="Security baseline" value={`${compliance}%`} icon={ShieldCheck} tone={compliance >= 80 ? "success" : "warning"} hint="Recommended policies enabled" />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">

@@ -154,6 +154,35 @@ export interface Member {
   lastActive: string;
 }
 
+export interface DeviceRequest {
+  id: string;
+  memberId: string;
+  device: string;
+  platform: DevicePlatform;
+  at: string;
+}
+
+export interface OrgPolicies {
+  encryptSensitive: boolean;
+  encryptAll: boolean;
+  minUnlock: "PIN" | "Biometric + PIN" | "Biometric + password";
+  approveDevices: boolean;
+  remoteAccess: boolean;
+  revokeInactive: "30 days" | "90 days" | "Never";
+  internalOnly: boolean;
+  inviteExpiry: "1 hour" | "24 hours" | "7 days";
+  externalDecrypt: boolean;
+  recoveryKit: boolean;
+  auditRetention: "90 days" | "1 year" | "3 years";
+}
+
+export interface Infra {
+  mode: "managed" | "self-hosted";
+  coordinatorUrl: string;
+  relays: { id: string; name: string; region: string; enabled: boolean; uptime: number; latency: number }[];
+  lastCheck: string;
+}
+
 export interface Notification {
   id: string;
   title: string;

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { ActivityEvent, Device, DeviceId, FileItem, KeyRecord, Notification, ScenarioId, Share, SharePermission, Transfer } from "@/types";
+import type { ActivityEvent, Device, DeviceId, FileItem, Infra, KeyRecord, Member, MemberRole, Notification, OrgPolicies, ScenarioId, Share, SharePermission, Transfer } from "@/types";
 import { compareManifests } from "@/lib/sync";
 import { buildScenario, type DemoData } from "@/data/scenarios";
 
@@ -131,6 +131,16 @@ export interface DemoState extends DemoData {
   markShareAccepted: (id: string) => void;
   acceptIncoming: (id: string) => void;
   declineIncoming: (id: string) => void;
+
+  /* Business */
+  inviteMember: (o: { name: string; email: string; team: string; role: MemberRole }) => void;
+  updateMember: (id: string, patch: Partial<Pick<Member, "role" | "team" | "status">>) => void;
+  removeMember: (id: string) => void;
+  createTeam: (name: string) => boolean;
+  answerDeviceRequest: (id: string, approve: boolean) => void;
+  savePolicies: (p: OrgPolicies) => void;
+  saveInfra: (i: Partial<Infra>) => void;
+  runHealthCheck: () => void;
 
   /* Keys */
   rotateKey: (id: string) => void;
@@ -673,6 +683,61 @@ export const useDemo = create<DemoState>()(
           const sh = get().shares.find((x) => x.id === id);
           set((s) => ({ shares: s.shares.map((x) => (x.id === id ? { ...x, status: "revoked" as const } : x)) }));
           log({ type: "share", title: "Share declined", detail: `${sh?.fileName} from ${sh?.person}`, status: "info", resource: sh?.fileName });
+        },
+
+        /* ---------------- Business ---------------- */
+        inviteMember: ({ name, email, team, role }) => {
+          const m: Member = { id: uid("m"), name, email, team, role, devices: 0, status: "invited", lastActive: now() };
+          set((s) => ({ members: [...s.members, m] }));
+          log({ type: "security", title: "Member invited", detail: `${name} (${email}) · ${team} · ${role}`, status: "info" });
+        },
+        updateMember: (id, patch) => {
+          const m = get().members.find((x) => x.id === id);
+          set((s) => ({ members: s.members.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+          const what = patch.role ? `role → ${patch.role}` : patch.team ? `team → ${patch.team}` : patch.status === "suspended" ? "access suspended" : patch.status === "active" ? "access restored" : "updated";
+          log({ type: "security", title: "Member updated", detail: `${m?.name} · ${what}`, status: patch.status === "suspended" ? "warning" : "info" });
+        },
+        removeMember: (id) => {
+          const m = get().members.find((x) => x.id === id);
+          set((s) => ({ members: s.members.filter((x) => x.id !== id), org: { ...s.org, requests: s.org.requests.filter((r) => r.memberId !== id) } }));
+          log({ type: "security", title: "Member removed", detail: `${m?.name} · their devices can no longer join org sessions`, status: "warning" });
+        },
+        createTeam: (name) => {
+          const n = name.trim();
+          if (!n || get().org.teams.some((t) => t.toLowerCase() === n.toLowerCase())) return false;
+          set((s) => ({ org: { ...s.org, teams: [...s.org.teams, n].sort() } }));
+          log({ type: "security", title: "Team created", detail: n, status: "info" });
+          return true;
+        },
+        answerDeviceRequest: (id, approve) => {
+          const r = get().org.requests.find((x) => x.id === id);
+          if (!r) return;
+          set((s) => ({
+            org: { ...s.org, requests: s.org.requests.filter((x) => x.id !== id) },
+            members: approve ? s.members.map((m) => (m.id === r.memberId ? { ...m, devices: m.devices + 1 } : m)) : s.members,
+          }));
+          const m = get().members.find((x) => x.id === r.memberId);
+          log({ type: "device", title: approve ? "Member device approved" : "Member device rejected", detail: `${r.device} · ${m?.name}`, status: approve ? "success" : "warning" });
+        },
+        savePolicies: (p) => {
+          set((s) => ({ org: { ...s.org, policies: p } }));
+          log({ type: "security", title: "Organization policies updated", detail: "Signed policy pushed to member devices on next connection", status: "success" });
+        },
+        saveInfra: (i) => {
+          set((s) => ({ org: { ...s.org, infra: { ...s.org.infra, ...i } } }));
+          log({ type: "security", title: "Deployment settings saved", detail: `${(i.mode ?? get().org.infra.mode) === "self-hosted" ? "Self-hosted" : "SecureSync-managed"} coordinator · ${get().org.infra.relays.filter((r) => r.enabled).length} relays enabled`, status: "success" });
+        },
+        runHealthCheck: () => {
+          set((s) => ({
+            org: {
+              ...s.org,
+              infra: {
+                ...s.org.infra,
+                lastCheck: now(),
+                relays: s.org.infra.relays.map((r) => ({ ...r, latency: Math.max(20, Math.round(r.latency * (0.85 + Math.random() * 0.3))) })),
+              },
+            },
+          }));
         },
 
         /* ---------------- Keys ---------------- */
