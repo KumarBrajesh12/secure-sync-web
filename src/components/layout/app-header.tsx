@@ -48,6 +48,7 @@ function ConnectionPill() {
   return (
     <Link
       href="/app/tunnel/"
+      title={`${online.length + 1} of ${peers.length + 1} devices online, including this one`}
       className={cn(
         "hidden h-9 items-center gap-2 rounded-full border px-3 text-[12px] font-medium md:flex",
         offline ? "border-border bg-offline-light text-muted" : "border-success/20 bg-success-light text-success",
@@ -60,7 +61,8 @@ function ConnectionPill() {
       <Icon className="size-3.5" />
       {label}
       <span className="text-muted">
-        · {online.length}/{peers.length}
+        {/* Count this device too, so it matches "Connected devices" on Overview. */}
+        · {online.length + 1}/{peers.length + 1}
       </span>
     </Link>
   );
